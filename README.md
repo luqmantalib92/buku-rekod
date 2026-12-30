@@ -10,18 +10,18 @@ install. Currently **Vehicles** (service history and reminders) and
 
 Tap the app icon in the top-left of any page to open the launcher and switch
 between mini apps. Each mini app has its own bottom tab bar; Home still opens
-straight on the vehicle service calendar.
+straight on your vehicle and what's due.
 
 ## Mini apps
 
 ### Vehicles
 
-- **Home** (`index.html`): one vehicle at a time, picked from a dropdown at the top (remembered per device in `localStorage` key `buku-rekod:selected-vehicle`). Under it: the vehicle's card (odometer, last service, most urgent item, ⋮ menu), a month calendar of what's scheduled — a dot per day, red for overdue, amber for due soon — and an "Upcoming & due" list.
+- **Home** (`index.html`): one vehicle at a time, picked by plate number from the dropdown in the topbar (remembered per device in `localStorage` key `buku-rekod:selected-vehicle`). A small vehicle card (odometer, quick update; tap it for the logbook) sits above "Upcoming & due": every overdue or due-soon item plus the next three, named after the items on the record, with Show all for the rest.
 - **Settings → My vehicles**: every vehicle (each opens its logbook) and **Add vehicle**. The bottom bar is just Home and Settings; `vehicles.html` redirects to Home.
 - **Vehicle logbook** (`vehicle.html?id=<id>`): add/edit/delete a vehicle and its service records.
 - **Categorized services**: each record is tagged to a category (Engine & oil, Brakes & fluids, Electrical & wear, Tyres & alignment, Other) with quick-pick item chips.
 - **Reminders**: per-category due dates with overdue / due-soon status, and a configurable lead time per category (its own Reminder settings page). Reminders also watch the odometer — a record's next-service km can make it due, not just the date.
-- **Quick odometer update**: log your current km from the vehicle page or the Home card's ⋮ menu, no service record needed.
+- **Quick odometer update**: log your current km from the vehicle page or the Home card, no service record needed.
 - **Road tax & insurance**: per-vehicle expiry dates with a warning 30 days before they lapse.
 
 ### Movies

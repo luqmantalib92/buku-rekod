@@ -212,7 +212,7 @@ function setShellTitle(text) {
 /* ---- App launcher ----
    A bottom sheet listing every mini app. Opened from the brand icon so the
    daily-use page stays the home screen and switching apps costs one tap
-   without ever burying the calendar behind a launcher. */
+   without ever burying it behind a launcher. */
 
 let launcherEl = null;
 

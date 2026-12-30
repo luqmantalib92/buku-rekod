@@ -33,13 +33,10 @@
         <button type="button" id="homeEmptyAction" class="primary-action"><i data-icon="plus"></i>Add vehicle</button>
       </div>
 
+      <!-- agenda.js moves this into the topbar, beside the title. -->
       <div class="menu-wrap vehicle-picker" id="vehiclePicker" hidden>
         <button type="button" id="vehiclePickerButton" class="vehicle-picker-btn" aria-haspopup="true" aria-expanded="false">
-          <span class="vehicle-picker-icon" aria-hidden="true"><i data-icon="car"></i></span>
-          <span class="vehicle-picker-text">
-            <span class="vehicle-picker-label">Vehicle</span>
-            <span class="vehicle-picker-name"><span id="vehiclePickerName"></span><span class="tag" id="vehiclePickerPlate" hidden></span></span>
-          </span>
+          <span class="vehicle-picker-plate" id="vehiclePickerPlate"></span>
           <i data-icon="chevron-down" class="vehicle-picker-chevron"></i>
         </button>
         <div id="vehiclePickerMenu" class="menu vehicle-picker-menu" role="menu" aria-label="Choose vehicle" hidden></div>
@@ -47,35 +44,11 @@
 
       <div id="vehicleSlot" aria-live="polite"></div>
 
-      <section class="card" id="calendarSection" aria-label="Service calendar">
-        <div class="cal-head">
-          <div class="cal-head-title">
-            <h2 id="calTitle" class="cal-title" aria-live="polite">Month</h2>
-            <button type="button" id="calToday" class="cal-today-btn">Today</button>
-          </div>
-          <div class="cal-nav">
-            <button type="button" id="calPrev" class="cal-nav-btn" aria-label="Previous month"><i data-icon="chevron-left"></i></button>
-            <button type="button" id="calNext" class="cal-nav-btn" aria-label="Next month"><i data-icon="chevron-right"></i></button>
-          </div>
-        </div>
-        <div id="calGrid" class="cal-grid" role="grid" aria-label="Month calendar"></div>
-        <div class="cal-legend" aria-hidden="true">
-          <span><i class="cal-dot cal-dot-overdue"></i>Overdue</span>
-          <span><i class="cal-dot cal-dot-due-soon"></i>Due soon</span>
-          <span><i class="cal-dot cal-dot-ok"></i>Upcoming</span>
-          <span><i class="cal-dot cal-dot-today"></i>Today</span>
-        </div>
-        <div id="calDayDetail" class="cal-day-detail" hidden>
-          <p id="calDayTitle" class="cal-day-detail-title"></p>
-          <div id="calDayList" class="due-list"></div>
-        </div>
-      </section>
-
       <section class="section" id="scheduleSection" aria-labelledby="scheduleHeading">
         <div class="section-head">
           <div>
             <h2 class="section-title" id="scheduleHeading">Upcoming &amp; due</h2>
-            <p class="section-sub" id="scheduleSub">What's coming up for this vehicle, most urgent first.</p>
+            <p class="section-sub" id="scheduleSub" hidden></p>
           </div>
         </div>
         <div id="scheduleEmpty" class="empty-state" hidden>
@@ -83,6 +56,7 @@
           <p>Nothing scheduled. Add a next-service date to a record to start tracking what's next.</p>
         </div>
         <div id="scheduleList" class="due-list" aria-live="polite"></div>
+        <button type="button" id="scheduleMore" class="ghost-action btn-sm btn-block" hidden>Show all</button>
       </section>
 
       <button type="button" id="fabAddRecord" class="fab"><i data-icon="plus"></i>Add record</button>
@@ -90,46 +64,15 @@
 
     <template id="vehicleCardTemplate">
       <article class="card vehicle-card">
-        <div class="vehicle-card-top">
-          <button type="button" class="vehicle-open">
-            <span class="vehicle-thumb-wrap">
-              <i data-icon="car"></i>
-              <img class="vehicle-thumb" alt="" hidden />
-            </span>
-            <span class="vehicle-card-id">
-              <span class="vehicle-name"></span>
-              <span class="vehicle-idline">
-                <span class="tag vehicle-plate"></span>
-                <span class="vehicle-model"></span>
-              </span>
-              <span class="pill vehicle-due" hidden></span>
-            </span>
-          </button>
-          <div class="menu-wrap vehicle-actions">
-            <button type="button" class="menu-btn vehicle-menu-btn" aria-label="Vehicle actions" aria-haspopup="true" aria-expanded="false"><i data-icon="more"></i></button>
-            <div class="menu vehicle-menu" role="menu" hidden>
-              <button type="button" class="vehicle-odometer-update" role="menuitem"><i data-icon="gauge"></i>Update odometer</button>
-              <button type="button" class="vehicle-edit" role="menuitem"><i data-icon="pencil"></i>Edit details</button>
-              <button type="button" class="vehicle-delete is-danger" role="menuitem"><i data-icon="trash"></i>Delete vehicle</button>
-            </div>
-          </div>
+        <span class="vehicle-thumb-wrap">
+          <i data-icon="car"></i>
+          <img class="vehicle-thumb" alt="" hidden />
+        </span>
+        <div class="vehicle-card-id">
+          <h2 class="vehicle-name"><a class="vehicle-open"></a><i data-icon="chevron-right"></i></h2>
+          <strong class="metric vehicle-odometer"></strong>
         </div>
-        <div class="vehicle-card-stats">
-          <div>
-            <span class="label-caps">Odometer</span>
-            <strong class="metric vehicle-odometer"></strong>
-          </div>
-          <div class="vehicle-last-wrap">
-            <span class="label-caps">Last service</span>
-            <strong class="vehicle-last"></strong>
-            <span class="vehicle-last-km"></span>
-          </div>
-        </div>
-        <p class="vehicle-card-foot vehicle-expiry" hidden><i data-icon="shield"></i><span class="vehicle-expiry-text"></span></p>
-        <div class="vehicle-card-actions">
-          <button type="button" class="tonal-action vehicle-log"><i data-icon="wrench"></i>Log service</button>
-          <button type="button" class="primary-action vehicle-view">Details<i data-icon="arrow-right"></i></button>
-        </div>
+        <button type="button" class="inline-btn vehicle-odometer-update" aria-label="Update odometer"><i data-icon="gauge"></i>Update</button>
       </article>
     </template>
 

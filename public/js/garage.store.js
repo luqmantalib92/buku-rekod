@@ -361,6 +361,11 @@ function recordNextStatus(record, currentOdometer) {
   return { days, kmLeft, status, by };
 }
 
+// Items are saved as one comma-joined string (chips + free text).
+function splitItems(text) {
+  return String(text || "").split(",").map((item) => item.trim()).filter(Boolean);
+}
+
 // One reminder per category, based on the most recent record in that category
 // with a next-service date or odometer. Overdue first, then soonest.
 function vehicleReminders(vehicle) {
@@ -382,7 +387,9 @@ function vehicleReminders(vehicle) {
     reminders.push({
       category: key,
       label: categoryLabel(key),
+      items: splitItems(record.items),
       nextDate: record.nextDate,
+      nextOdometer: record.nextOdometer,
       days: next.days,
       kmLeft: next.kmLeft,
       status: next.status === "upcoming" ? "ok" : next.status
@@ -412,22 +419,6 @@ function vehicleExpiries(vehicle) {
     entries.push({ field, label, date, days, status });
   }
   return entries;
-}
-
-// Everything tracked for a vehicle (service reminders + expiries), most
-// urgent first. Each entry: { label, status, days, kmLeft }.
-function vehicleAlerts(vehicle) {
-  const items = [
-    ...vehicleReminders(vehicle).map((reminder) => ({ label: reminder.label, status: reminder.status, days: reminder.days, kmLeft: reminder.kmLeft })),
-    ...vehicleExpiries(vehicle).map((entry) => ({ label: entry.label, status: entry.status, days: entry.days, kmLeft: null }))
-  ];
-  const soonest = (item) => (item.days !== null && item.days !== undefined ? item.days : (item.kmLeft !== null && item.kmLeft <= 0 ? -1 : 9999));
-  return items.sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || soonest(a) - soonest(b));
-}
-
-function vehicleDueCount(vehicle) {
-  return vehicleReminders(vehicle).filter((reminder) => reminder.status !== "ok").length
-    + vehicleExpiries(vehicle).filter((entry) => entry.status !== "ok").length;
 }
 
 /* ---- Garage actions ---- */

@@ -1799,26 +1799,24 @@ input[type="checkbox"] {
 }
 
 /* ==========================================================================
-   Vehicles — Home (vehicle picker, card, calendar + upcoming & due)
+   Vehicles — Home (vehicle picker, upcoming & due)
    ========================================================================== */
 
-/* Dropdown that picks which vehicle Home shows. Reuses the ⋮ menu styles,
-   stretched to the button's width. */
+/* Dropdown in the topbar that picks which vehicle Home shows. Reuses the ⋮
+   menu styles, right-aligned under the button. */
 .vehicle-picker-btn {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 60px;
-  padding: 8px 14px 8px 10px;
+  gap: 4px;
+  max-width: 52vw;
+  min-height: 40px;
+  padding: 0 10px 0 14px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-full);
   background: var(--surface);
-  box-shadow: var(--shadow-1);
   color: var(--ink);
-  text-align: left;
   touch-action: manipulation;
-  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  transition: border-color var(--dur) var(--ease);
 }
 
 .vehicle-picker-btn:hover,
@@ -1831,48 +1829,14 @@ input[type="checkbox"] {
   outline-offset: 2px;
 }
 
-.vehicle-picker-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--tint);
-  color: var(--primary-ink);
-}
-
-.vehicle-picker-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.vehicle-picker-text {
-  display: grid;
-  flex: 1;
+.vehicle-picker-plate {
   min-width: 0;
-}
-
-.vehicle-picker-label {
-  color: var(--muted);
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
-.vehicle-picker-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.vehicle-picker-name > span:first-child,
+.vehicle-picker-plate,
 .vehicle-picker-item-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1892,8 +1856,8 @@ input[type="checkbox"] {
 }
 
 .vehicle-picker-menu {
-  left: 0;
-  right: 0;
+  width: min(300px, calc(100vw - 2 * var(--gutter)));
+  grid-template-columns: minmax(0, 1fr);
   max-height: min(60vh, 360px);
   overflow-y: auto;
 }
@@ -1906,173 +1870,6 @@ input[type="checkbox"] {
 .menu button[aria-checked="true"],
 .menu button[aria-checked="true"] svg {
   color: var(--primary-ink);
-}
-
-.cal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-
-.cal-head-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.cal-title {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-}
-
-.cal-today-btn {
-  min-height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: var(--tint);
-  color: var(--primary-ink);
-  font-size: 12px;
-  font-weight: 700;
-  touch-action: manipulation;
-}
-
-.cal-nav {
-  display: flex;
-  gap: 4px;
-}
-
-.cal-nav-btn {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  touch-action: manipulation;
-  transition: background var(--dur) var(--ease);
-}
-
-.cal-nav-btn:hover {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-
-.cal-nav-btn svg {
-  width: 20px;
-  height: 20px;
-}
-
-.cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  row-gap: 4px;
-}
-
-.cal-weekday {
-  padding: 2px 0 6px;
-  color: var(--subtle);
-  font-size: 11px;
-  font-weight: 700;
-  text-align: center;
-}
-
-.cal-cell {
-  position: relative;
-  height: 44px;
-  margin: 0 2px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  border-radius: 10px;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.cal-cell.is-blank {
-  visibility: hidden;
-}
-
-.cal-cell.has-events {
-  cursor: pointer;
-}
-
-.cal-cell.has-events:hover {
-  background: var(--surface-2);
-}
-
-.cal-cell.has-overdue {
-  background: var(--danger-fill);
-  color: var(--danger);
-}
-
-.cal-cell.is-today {
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 800;
-}
-
-.cal-cell.is-selected {
-  box-shadow: inset 0 0 0 2px var(--primary-bright);
-}
-
-.cal-cell.is-today.is-selected {
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary-bright);
-}
-
-.cal-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.cal-dot-overdue { background: var(--danger-solid); }
-.cal-dot-due-soon { background: var(--warn-solid); }
-.cal-dot-ok { background: var(--primary-bright); }
-.cal-dot-today { background: var(--primary); }
-.is-today .cal-dot { box-shadow: 0 0 0 1.5px var(--on-primary); }
-
-.cal-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.cal-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.cal-day-detail {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-.cal-day-detail-title {
-  font-size: 14px;
-  font-weight: 800;
 }
 
 /* Upcoming & due cards: status stripe on the left edge. */
@@ -2120,23 +1917,31 @@ input[type="checkbox"] {
 
 .due-card-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 }
 
+/* Free-text details can run long; two lines is enough to recognise the job. */
 .due-card-title {
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
+.due-card-category {
+  margin-top: -4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .due-card-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 10px;
   color: var(--muted);
   font-size: 14px;
   font-weight: 600;
@@ -2145,40 +1950,56 @@ input[type="checkbox"] {
 .due-card.is-overdue .due-card-meta { color: var(--danger); }
 .due-card.is-due-soon .due-card-meta { color: var(--warn); }
 
-.due-card-meta svg {
-  width: 15px;
-  height: 15px;
-}
-
 /* ==========================================================================
    Vehicles — vehicle card (Home)
    ========================================================================== */
 
 .vehicle-card {
-  padding: 0;
-  overflow: visible;
-}
-
-.vehicle-card-top {
   position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 16px 12px 14px 16px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
 }
 
+/* Stretch the link so the whole card opens the logbook. The clip that trims
+   long names doesn't cut the ::after, which is positioned against the card. */
 .vehicle-open {
-  flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   color: inherit;
-  text-align: left;
-  touch-action: manipulation;
+  text-decoration: none;
+}
+
+.vehicle-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.vehicle-open:focus-visible {
+  outline: none;
+}
+
+.vehicle-open:focus-visible::after {
+  outline: 2px solid var(--primary-bright);
+  outline-offset: 2px;
+}
+
+/* Above the stretched link, so it stays its own tap target. */
+.vehicle-odometer-update {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+
+.vehicle-card .vehicle-thumb-wrap {
+  width: 72px;
+  height: 60px;
 }
 
 .vehicle-thumb-wrap {
@@ -2208,101 +2029,33 @@ input[type="checkbox"] {
 }
 
 .vehicle-card-id {
+  flex: 1;
   min-width: 0;
   display: grid;
-  gap: 6px;
-  padding-top: 2px;
+  gap: 4px;
 }
 
 .vehicle-name {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   font-family: var(--font-display);
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-.vehicle-idline {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.vehicle-due {
-  justify-self: start;
-  white-space: normal;
-}
-
-.vehicle-card-stats {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  padding: 14px 16px;
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--surface-2) 50%, var(--surface));
-}
-
-.vehicle-card-stats .metric {
-  display: block;
-  margin-top: 4px;
-  font-size: 30px;
-}
-
-.vehicle-last-wrap {
-  text-align: right;
-}
-
-.vehicle-last {
-  display: block;
-  margin-top: 4px;
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.vehicle-last-km {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.vehicle-card-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.vehicle-card-foot svg {
+.vehicle-name svg {
+  flex: none;
   width: 16px;
   height: 16px;
+  color: var(--subtle);
 }
 
-.vehicle-card-foot.is-due-soon { color: var(--warn); }
-.vehicle-card-foot.is-overdue { color: var(--danger); }
-.vehicle-card-foot.is-ok svg { color: var(--ok); }
-
-.vehicle-card-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  padding: 0 16px 16px;
-}
-
-.vehicle-card-foot + .vehicle-card-actions,
-.vehicle-card-stats + .vehicle-card-actions {
-  padding-top: 14px;
+.vehicle-card .vehicle-odometer {
+  font-size: 20px;
 }
 
 /* ==========================================================================
