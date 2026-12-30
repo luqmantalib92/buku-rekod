@@ -8,8 +8,7 @@
      data-shell="brand"   — app icon (opens the launcher) + page title
      data-shell="back"    — circular back button + page title (detail/sub pages)
 
-   The title comes from the section's data-title attribute; pages whose title
-   depends on data (a vehicle's name) update it later with setShellTitle().
+   The title comes from the section's data-title attribute.
 
    Account + Sign out live on the Settings tab (reachable from the bottom nav),
    so the topbar carries no avatar menu.
@@ -117,9 +116,9 @@ const APPS = [
     tagline: "Service log & reminders",
     href: "./index.html",
     icon: "car",
-    pages: ["index.html", "", "vehicle.html", "vehicle-form.html", "record-form.html", "categories.html", "reminders.html"],
+    pages: ["index.html", "", "vehicle-form.html", "record-form.html", "categories.html", "reminders.html"],
     tabs: [
-      { key: "home", label: "Home", href: "./index.html", pages: ["index.html", "", "vehicle.html", "vehicle-form.html", "record-form.html"], icon: "home" },
+      { key: "home", label: "Home", href: "./index.html", pages: ["index.html", "", "vehicle-form.html", "record-form.html"], icon: "home" },
       SETTINGS_TAB
     ]
   },
@@ -202,12 +201,6 @@ function escapeShellText(text) {
       <div class="topbar-actions" id="shellActions"></div>
     </div>`;
 })();
-
-// Replace the topbar title once a page knows it (e.g. the vehicle's name).
-function setShellTitle(text) {
-  const el = document.querySelector("#shellTitle");
-  if (el) el.textContent = text || "";
-}
 
 /* ---- App launcher ----
    A bottom sheet listing every mini app. Opened from the brand icon so the

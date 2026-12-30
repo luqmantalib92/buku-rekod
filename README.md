@@ -16,12 +16,11 @@ straight on your vehicle and what's due.
 
 ### Vehicles
 
-- **Home** (`index.html`): one vehicle at a time, picked by plate number from the dropdown in the topbar (remembered per device in `localStorage` key `buku-rekod:selected-vehicle`). A small vehicle card (odometer, quick update; tap it for the logbook) sits above "Upcoming & due": every overdue or due-soon item plus the next three, named after the items on the record, with Show all for the rest.
-- **Settings → My vehicles**: every vehicle (each opens its logbook) and **Add vehicle**. The bottom bar is just Home and Settings; `vehicles.html` redirects to Home.
-- **Vehicle logbook** (`vehicle.html?id=<id>`): add/edit/delete a vehicle and its service records.
+- **Home** (`index.html`): one vehicle at a time, picked by plate number from the dropdown in the topbar (remembered per device in `localStorage` key `buku-rekod:selected-vehicle`). Shows its details and quick odometer update, "Upcoming & due" (one line per item; road tax and insurance only once due soon or expired), and its service records: the five latest plus any older ones with a reminder still on, with Show all for the rest. `index.html?vehicle=<id>` opens a given vehicle; `vehicle.html?id=<id>` redirects there.
+- **Settings → My vehicles**: every vehicle (each opens on Home) and **Add vehicle**. The bottom bar is just Home and Settings; `vehicles.html` redirects to Home.
 - **Categorized services**: each record is tagged to a category (Engine & oil, Brakes & fluids, Electrical & wear, Tyres & alignment, Other) with quick-pick item chips.
 - **Reminders**: per-category due dates with overdue / due-soon status, and a configurable lead time per category (its own Reminder settings page). Reminders also watch the odometer — a record's next-service km can make it due, not just the date.
-- **Quick odometer update**: log your current km from the vehicle page or the Home card, no service record needed.
+- **Quick odometer update**: log your current km from Home, no service record needed.
 - **Road tax & insurance**: per-vehicle expiry dates with a warning 30 days before they lapse.
 
 ### Movies
@@ -77,7 +76,7 @@ firestore.indexes.json
 2. Write `<app>.store.js` ending in `defineStore({ label, localKey, docPath, ingest, serialize, reset })`.
 3. Include `core.js` then `<app>.store.js` then your page script, and add the new files to `SHELL` in `sw.js`.
 
-Scripts and styles are linked with `?v=7`, matching `SHELL`. Change that number
+Scripts and styles are linked with `?v=8`, matching `SHELL`. Change that number
 (in every page and in `sw.js`) only when old and new files must never run
 together; ordinary releases don't need it.
 

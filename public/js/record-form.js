@@ -3,7 +3,7 @@
    - record-form.html?vehicle=<id>&record=<rid> → edit that record
    - record-form.html?vehicle=<id>&from=<rid>   → add, filled in from that
      record's due items (Mark serviced). Saving is what settles them.
-   Always returns to the vehicle's logbook.
+   Always returns to that vehicle on Home.
 
    `chosen` is the list of items done on this visit, each with its own next
    date / odometer. The category chips only filter which presets are on show. */
@@ -38,7 +38,7 @@ const params = new URLSearchParams(window.location.search);
 const vehicleId = params.get("vehicle");
 const recordId = params.get("record");
 const fromId = params.get("from");
-const returnHref = `./vehicle.html?id=${encodeURIComponent(vehicleId || "")}`;
+const returnHref = `./index.html?vehicle=${encodeURIComponent(vehicleId || "")}`;
 
 const { itemKey } = GarageConvert;
 
@@ -48,7 +48,7 @@ let chosen = [];
 let shownCategory = null;
 let dirty = false;
 
-// After a successful save: go to the vehicle logbook and replace the form in
+// After a successful save: go to the vehicle on Home and replace the form in
 // history so pressing back doesn't return into the form we just submitted.
 function leave() {
   dirty = false;

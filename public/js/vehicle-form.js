@@ -25,7 +25,7 @@ const formEls = {
 const IMAGE_HINT_DEFAULT = "JPG or PNG, up to 15 MB. It's auto-compressed before saving.";
 
 const editId = new URLSearchParams(window.location.search).get("id");
-const returnHref = editId ? `./vehicle.html?id=${encodeURIComponent(editId)}` : "./index.html";
+const returnHref = editId ? `./index.html?vehicle=${encodeURIComponent(editId)}` : "./index.html";
 
 let imageData = "";   // data URL of the chosen/existing photo ("" = none)
 let dirty = false;    // unsaved changes present?

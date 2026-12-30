@@ -1,14 +1,14 @@
-/* Vehicle page: one vehicle's service logbook — a summary card (photo,
-   odometer, road tax / insurance), one line per reminder, and the
-   service records as a timeline, newest first. Adding/editing a record
-   happens on record-form.html; editing the vehicle itself happens on
-   vehicle-form.html. */
+/* Home's sections for the chosen vehicle: a summary card (photo, odometer,
+   road tax / insurance), one line per upcoming or due item, and the service
+   records as a timeline, newest first. agenda.js picks the vehicle and has
+   renderVehicle draw it. Adding/editing a record happens on record-form.html;
+   editing the vehicle itself happens on vehicle-form.html. */
 
 const vehicleEls = {
   emptyAddRecord: document.querySelector("#emptyAddRecord"),
-  fabAddRecord: document.querySelector("#fabAddRecord"),
   recordList: document.querySelector("#recordList"),
   emptyState: document.querySelector("#emptyState"),
+  showAllRecords: document.querySelector("#showAllRecords"),
   recordTemplate: document.querySelector("#recordTemplate"),
   historySub: document.querySelector("#historySub"),
   remindersSection: document.querySelector("#remindersSection"),
@@ -24,12 +24,14 @@ const vehicleEls = {
   insuranceLink: document.querySelector("#insuranceLink")
 };
 
-function currentVehicleId() {
-  return new URLSearchParams(window.location.search).get("id");
-}
+// Records listed before "Show all"; older ones with a reminder still on
+// always show.
+const RECENT_RECORDS = 5;
 
-function goHome() {
-  window.location.href = "./index.html";
+let showingAllRecords = false;
+
+function currentVehicleId() {
+  return selectedVehicle()?.id;
 }
 
 function recordFormHref(recordId) {
@@ -93,7 +95,6 @@ function updateSummary(vehicle) {
   const latestRecord = [...vehicle.records].sort((a, b) => b.date.localeCompare(a.date))[0];
   const odometer = latestOdometer(vehicle);
 
-  setShellTitle(vehicle.name || "Vehicle");
   const editHref = `./vehicle-form.html?id=${encodeURIComponent(vehicle.id)}`;
   vehicleEls.editVehicle.href = editHref;
 
@@ -139,23 +140,44 @@ function reminderText({ days, kmLeft, by }) {
   return daysLeftText(days);
 }
 
-function buildReminderRow(reminder) {
+// Service reminders, plus road tax and insurance once they need attention
+// (their dates are always on the card above). Most urgent first.
+function collectDue(vehicle) {
+  return [
+    ...vehicleReminders(vehicle).map((reminder) => ({
+      name: reminder.items.join(", "),
+      href: recordFormHref(reminder.recordId),
+      text: reminderText(reminder),
+      status: reminder.status,
+      days: reminder.days
+    })),
+    ...vehicleExpiries(vehicle).filter((entry) => entry.status !== "ok").map((entry) => ({
+      name: entry.label,
+      href: `./vehicle-form.html?id=${encodeURIComponent(vehicle.id)}`,
+      text: expiryText(entry),
+      status: entry.status,
+      days: entry.days
+    }))
+  ].sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || (a.days ?? 9999) - (b.days ?? 9999));
+}
+
+function buildDueRow({ name, href, text, status }) {
   const row = document.createElement("a");
-  row.className = `reminder-row is-${reminder.status}`;
-  row.href = recordFormHref(reminder.recordId);
-  const name = document.createElement("span");
-  name.textContent = reminder.items.join(", ");
+  row.className = `reminder-row is-${status}`;
+  row.href = href;
+  const nameEl = document.createElement("span");
+  nameEl.textContent = name;
   const left = document.createElement("span");
   left.className = "reminder-left";
-  left.textContent = reminderText(reminder);
-  row.append(name, left);
+  left.textContent = text;
+  row.append(nameEl, left);
   return row;
 }
 
 function renderReminders(vehicle) {
-  const reminders = vehicleReminders(vehicle);
-  vehicleEls.remindersSection.hidden = !reminders.length;
-  vehicleEls.reminderList.replaceChildren(...reminders.map(buildReminderRow));
+  const due = collectDue(vehicle);
+  vehicleEls.remindersSection.hidden = !due.length;
+  vehicleEls.reminderList.replaceChildren(...due.map(buildDueRow));
 }
 
 /* ---- Records timeline ---- */
@@ -277,6 +299,7 @@ function buildRecordCard(vehicle, record, currentOdometer) {
     event.stopPropagation();
     const willOpen = menu.hidden;
     closeAllRecordMenus();
+    closePicker();
     if (willOpen) {
       menu.hidden = false;
       menuBtn.setAttribute("aria-expanded", "true");
@@ -301,12 +324,23 @@ function renderRecords(vehicle) {
     ? `${records.length} ${records.length === 1 ? "record" : "records"} · ${formatMoney(total)} spent in total`
     : "Everything you've logged, newest first.";
 
-  for (const record of records) {
+  const stillDue = (record) => currentItems(vehicle, record).some((item) => !item.done);
+  const visible = showingAllRecords ? records
+    : records.filter((record, index) => index < RECENT_RECORDS || stillDue(record));
+  for (const record of visible) {
     vehicleEls.recordList.append(buildRecordCard(vehicle, record, currentOdometer));
   }
+  vehicleEls.showAllRecords.hidden = visible.length === records.length;
+  vehicleEls.showAllRecords.textContent = `Show all ${records.length} records`;
 }
 
-// Settle (or bring back) every reminder this record still decides.
+vehicleEls.showAllRecords.addEventListener("click", () => {
+  showingAllRecords = true;
+  renderVehicle(selectedVehicle());
+  // The button just hid itself; keep keyboard focus in the list.
+  vehicleEls.recordList.querySelectorAll(".record-menu-btn")[RECENT_RECORDS]?.focus({ preventScroll: true });
+});
+
 // Turns a record's reminders off (or back on) without logging new work.
 async function setReminderStopped(recordId, done) {
   const vehicle = getVehicle(currentVehicleId());
@@ -317,23 +351,10 @@ async function setReminderStopped(recordId, done) {
     ...record,
     items: record.items.map((entry) => (names.has(entry.name) ? { ...entry, done } : entry))
   });
-  renderVehicle();
+  renderVehicle(selectedVehicle());
 }
 
-function renderVehicle() {
-  const vehicle = getVehicle(currentVehicleId());
-  if (!vehicle) {
-    // Not in the offline copy — it may still be in the fresh data.
-    if (appState.useFirestore && !appState.synced) return;
-    // Unknown / deleted vehicle — send the user back Home.
-    goHome();
-    return;
-  }
-
-  // Opening a vehicle makes it the one Home shows.
-  selectVehicle(vehicle.id);
-
-  document.title = `${vehicle.name || "Vehicle"} | Buku Rekod`;
+function renderVehicle(vehicle) {
   updateSummary(vehicle);
   renderReminders(vehicle);
   renderRecords(vehicle);
@@ -350,23 +371,12 @@ async function confirmDeleteRecord(recordId) {
   });
   if (!ok) return;
   await deleteRecord(vehicle.id, recordId);
-  renderVehicle();
+  renderVehicle(selectedVehicle());
 }
 
 vehicleEls.updateOdometer.addEventListener("click", async () => {
   const saved = await promptOdometerUpdate(currentVehicleId());
-  if (saved) renderVehicle();
+  if (saved) renderVehicle(selectedVehicle());
 });
 
 vehicleEls.emptyAddRecord.addEventListener("click", () => openRecordForm(null));
-vehicleEls.fabAddRecord.addEventListener("click", () => openRecordForm(null));
-
-setupBackButton("./index.html");
-
-window.onPullRefresh = async () => {
-  await refreshData();
-  renderVehicle();
-};
-
-renderSkeletonCards(vehicleEls.recordList, 3);
-bootWithFallback(renderVehicle, { cached: true });
