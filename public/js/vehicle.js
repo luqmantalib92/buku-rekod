@@ -47,18 +47,20 @@ function openRecordForm(recordId) {
   window.location.href = `./record-form.html?vehicle=${id}${suffix}`;
 }
 
-// Human text for a record's next-service status — km-driven ("in 800 km")
-// when the odometer is the more urgent signal, otherwise days.
+// Human text for a next-service status. Distance wins once the km target has
+// passed, or when it is the more urgent signal; otherwise days.
 function dueText(status) {
-  if (status.by === "km") {
+  if (status.by === "km" || (status.kmLeft !== null && status.kmLeft < 0)) {
     const km = Math.abs(status.kmLeft).toLocaleString("en-MY");
     if (status.kmLeft < 0) return `${km} km overdue`;
     if (status.kmLeft === 0) return "due now";
     return `in ${km} km`;
   }
-  if (status.days < 0) return `${Math.abs(status.days)} day(s) overdue`;
+  const count = Math.abs(status.days);
+  const days = `${count} ${count === 1 ? "day" : "days"}`;
+  if (status.days < 0) return `${days} overdue`;
   if (status.days === 0) return "due today";
-  return `in ${status.days} day(s)`;
+  return `in ${days}`;
 }
 
 // Pill text for a road tax / insurance expiry entry.
@@ -205,23 +207,52 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeAllRecordMenus();
 });
 
+// What's next for a record: one block per target. Items are named only when
+// the block doesn't cover everything in the record.
+function buildNextBlock(items, status, named) {
+  const block = document.createElement("div");
+  block.className = "record-next-item";
+
+  const head = document.createElement("div");
+  head.className = "record-next-head";
+  const label = document.createElement("span");
+  label.textContent = named ? `Next ${items.map((entry) => entry.name).join(", ")}` : "Next service";
+  head.append(label);
+  if (status) {
+    const pill = document.createElement("span");
+    pill.className = `pill pill-${status.status === "upcoming" ? "primary" : status.status}`;
+    pill.textContent = dueText(status);
+    head.append(pill);
+  }
+
+  const [{ nextDate, nextOdometer }] = items;
+  const target = document.createElement("strong");
+  target.className = "record-next-target";
+  target.textContent = nextOdometer ? formatKm(nextOdometer) : formatDate(nextDate);
+  block.append(head, target);
+  if (nextOdometer && nextDate) {
+    const date = document.createElement("span");
+    date.className = "record-next-date";
+    date.textContent = `or ${formatDate(nextDate)}`;
+    block.append(date);
+  }
+  return block;
+}
+
+// Reads in the order it's looked up: what was done, at what reading, what's
+// next. Workshop and price sit at the bottom.
 function buildRecordCard(vehicle, record, currentOdometer) {
   const item = vehicleEls.recordTemplate.content.firstElementChild.cloneNode(true);
-  item.querySelector(".record-date").textContent = formatDate(record.date);
+  item.querySelector(".record-title").textContent = record.items.map((entry) => entry.name).join(", ") || "Service";
   const odo = item.querySelector(".record-odo");
   odo.textContent = record.odometer ? formatKm(record.odometer) : "";
   odo.hidden = !record.odometer;
-  item.querySelector(".record-cost").textContent = Number(record.cost) ? formatMoney(record.cost) : "";
-  item.querySelector(".record-workshop-name").textContent = record.workshop || "No workshop saved";
-  item.querySelector(".record-category").textContent = [...new Set(record.items.map((entry) => categoryLabel(entry.category)))].join(", ");
+  item.querySelector(".record-date").textContent = formatDate(record.date);
 
-  const itemsEl = item.querySelector(".record-items");
-  for (const { name: text } of record.items) {
-    const chip = document.createElement("span");
-    chip.className = "item-chip";
-    chip.textContent = text;
-    itemsEl.append(chip);
-  }
+  const cost = Number(record.cost) ? formatMoney(record.cost) : "";
+  item.querySelector(".record-workshop").textContent = record.workshop || "No workshop saved";
+  item.querySelector(".record-cost").textContent = cost;
+  item.querySelector(".record-foot").hidden = !record.workshop && !cost;
 
   const notesEl = item.querySelector(".record-notes");
   notesEl.textContent = [record.details, record.notes].filter(Boolean).join("\n");
@@ -231,27 +262,27 @@ function buildRecordCard(vehicle, record, currentOdometer) {
   // ones this record still decides count here.
   const current = currentItems(vehicle, record);
   const pending = current.filter((entry) => !entry.done);
-  const targets = [...new Set(pending.map(dueTargets))];
+  const groups = new Map();
+  for (const entry of pending) {
+    const key = dueTargets(entry);
+    groups.set(key, [...(groups.get(key) || []), entry]);
+  }
+  const mostUrgent = (a, b) =>
+    (STATUS_RANK[b?.status] ?? -1) - (STATUS_RANK[a?.status] ?? -1) || (a?.days ?? 9999) - (b?.days ?? 9999);
+  const blocks = [...groups.values()]
+    .map((items) => ({ items, status: items.map((entry) => itemNextStatus(entry, currentOdometer)).sort(mostUrgent)[0] }))
+    .sort((a, b) => mostUrgent(a.status, b.status));
   const nextEl = item.querySelector(".record-next");
-  nextEl.hidden = !pending.length;
-  item.querySelector(".record-next-value").textContent = targets.length > 1 ? "Different per item" : targets[0] || "";
+  nextEl.hidden = !blocks.length;
+  nextEl.append(...blocks.map(({ items, status }) => buildNextBlock(items, status, items.length < record.items.length)));
 
-  // Status pill + timeline dot colour + the mark-serviced menu item.
-  const dueEl = item.querySelector(".record-due");
+  // Timeline dot colour + the mark-serviced menu item.
   const doneBtn = item.querySelector(".record-done");
-  const statuses = pending.map((entry) => itemNextStatus(entry, currentOdometer)).filter(Boolean)
-    .sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || (a.days ?? 9999) - (b.days ?? 9999));
   const hadTarget = record.items.some((entry) => entry.nextDate || entry.nextOdometer);
-  if (statuses.length) {
-    const [status] = statuses;
-    dueEl.hidden = false;
-    dueEl.textContent = `Next ${dueText(status)}`;
-    dueEl.className = `pill pill-${status.status === "upcoming" ? "primary" : status.status} record-due`;
-    item.classList.add(`is-${status.status}`);
-  } else if (hadTarget) {
-    dueEl.hidden = false;
-    dueEl.textContent = "Serviced";
-    dueEl.className = "pill pill-ok record-due";
+  if (blocks[0]?.status) {
+    item.classList.add(`is-${blocks[0].status.status}`);
+  } else if (hadTarget && !blocks.length) {
+    item.querySelector(".record-serviced").hidden = false;
     item.classList.add("is-done");
   } else {
     item.classList.add("is-history");

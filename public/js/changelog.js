@@ -3,6 +3,15 @@
 
 const CHANGELOG = [
   {
+    version: "3.1.0",
+    date: "2026-12-30",
+    notes: [
+      "Service records are easier to read: the work done, the odometer and the next service come first. Date, workshop and price are smaller.",
+      "When items in one record are due at different times, each one now shows its own next km or date.",
+      "Once a km limit has passed, the record shows how many km you are over instead of days."
+    ]
+  },
+  {
     version: "3.0.3",
     date: "2026-12-30",
     notes: [
