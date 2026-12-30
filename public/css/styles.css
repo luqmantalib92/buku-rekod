@@ -1642,6 +1642,12 @@ input[type="checkbox"] {
   width: 40%;
 }
 
+/* The shape of an input. */
+.skeleton-field {
+  height: 50px;
+  border-radius: var(--radius);
+}
+
 @keyframes skeleton-shimmer {
   from { background-position: 100% 0; }
   to { background-position: 0 0; }

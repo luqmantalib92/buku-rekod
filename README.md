@@ -77,7 +77,7 @@ firestore.indexes.json
 2. Write `<app>.store.js` ending in `defineStore({ label, localKey, docPath, ingest, serialize, reset })`.
 3. Include `core.js` then `<app>.store.js` then your page script, and add the new files to `SHELL` in `sw.js`.
 
-Scripts and styles are linked with `?v=3`, matching `SHELL`. Change that number
+Scripts and styles are linked with `?v=4`, matching `SHELL`. Change that number
 (in every page and in `sw.js`) only when old and new files must never run
 together; ordinary releases don't need it.
 

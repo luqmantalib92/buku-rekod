@@ -82,10 +82,6 @@ function initForm() {
       return;
     }
     document.title = `Edit ${vehicle.name || "vehicle"} | Buku Rekod`;
-    formEls.formEyebrow.textContent = "Edit";
-    formEls.formHeading.textContent = "Edit vehicle";
-    formEls.formSubtitle.textContent = "Update this vehicle's details. Changes save to its logbook.";
-    formEls.submit.textContent = "Save changes";
     formEls.name.value = vehicle.name || "";
     formEls.plate.value = vehicle.plate || "";
     formEls.odometer.value = vehicle.odometer || "";
@@ -97,6 +93,7 @@ function initForm() {
     formEls.deleteVehicle.hidden = false;
   }
   setImageHint(IMAGE_HINT_DEFAULT, false);
+  revealForm(formEls.vehicleForm);
 
   // Autofocus the first field on pointer devices only, so phones don't pop
   // the keyboard the moment the page opens.
@@ -200,4 +197,13 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 
+// Known from the address, so the heading is right while the data loads.
+if (editId) {
+  formEls.formEyebrow.textContent = "Edit";
+  formEls.formHeading.textContent = "Edit vehicle";
+  formEls.formSubtitle.textContent = "Update this vehicle's details. Changes save to its logbook.";
+  formEls.submit.textContent = "Save changes";
+}
+
+renderSkeletonForm();
 bootWithFallback(initForm);
