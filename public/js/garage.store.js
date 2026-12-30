@@ -517,6 +517,7 @@ function vehicleReminders(vehicle) {
         nextOdometer: item.nextOdometer,
         days: next.days,
         kmLeft: next.kmLeft,
+        by: next.by,
         status
       });
       continue;
@@ -524,7 +525,10 @@ function vehicleReminders(vehicle) {
     group.items.push(item.name);
     if (!group.categories.includes(item.category)) group.categories.push(item.category);
     // Lead times differ per category: the most urgent one speaks for the row.
-    if (STATUS_RANK[status] > STATUS_RANK[group.status]) group.status = status;
+    if (STATUS_RANK[status] > STATUS_RANK[group.status]) {
+      group.status = status;
+      group.by = next.by;
+    }
   }
   return [...groups.values()]
     .map((group) => ({ ...group, label: group.categories.map(categoryLabel).join(", ") }))
