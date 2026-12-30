@@ -3,6 +3,16 @@
 
 const CHANGELOG = [
   {
+    version: "3.4.0",
+    date: "2026-12-30",
+    notes: [
+      "Home and the vehicle page are now one page: the vehicle, what's upcoming or due, and its service records. Switch vehicles from the top right.",
+      "Home shows the 5 latest records plus any older ones with a reminder still on. Tap Show all for the rest.",
+      "Records already serviced again are faded, so the ones that matter stand out.",
+      "Road tax and insurance join Upcoming & due only when they are due soon or expired."
+    ]
+  },
+  {
     version: "3.3.0",
     date: "2026-12-30",
     notes: [

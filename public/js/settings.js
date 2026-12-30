@@ -37,13 +37,13 @@ window.addEventListener("storage", renderThemeChoice);
 
 renderThemeChoice();
 
-// One row per vehicle, linking to its logbook.
+// One row per vehicle, linking to it on Home.
 function renderVehicleRows() {
   settingsEls.vehicleList.replaceChildren();
   for (const vehicle of sortedVehicles()) {
     const row = document.createElement("a");
     row.className = "list-row";
-    row.href = `./vehicle.html?id=${encodeURIComponent(vehicle.id)}`;
+    row.href = `./index.html?vehicle=${encodeURIComponent(vehicle.id)}`;
 
     const tile = document.createElement("span");
     tile.className = "icon-tile icon-tile-sm";
