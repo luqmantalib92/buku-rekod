@@ -509,6 +509,7 @@ function vehicleReminders(vehicle) {
     const group = groups.get(key);
     if (!group) {
       groups.set(key, {
+        recordId: item.recordId,
         category: item.category,
         categories: [item.category],
         items: [item.name],
