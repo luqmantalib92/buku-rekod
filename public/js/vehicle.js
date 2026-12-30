@@ -203,12 +203,6 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeAllRecordMenus();
 });
 
-// Items are saved as one comma-joined string (chips + free text); show each
-// as its own chip.
-function splitItems(text) {
-  return String(text || "").split(",").map((item) => item.trim()).filter(Boolean);
-}
-
 function buildRecordCard(record, currentOdometer) {
   const item = vehicleEls.recordTemplate.content.firstElementChild.cloneNode(true);
   item.querySelector(".record-date").textContent = formatDate(record.date);

@@ -18,7 +18,8 @@ const formEls = {
   imagePreview: document.querySelector("#vehicleImagePreview"),
   removeImage: document.querySelector("#removeImage"),
   submit: document.querySelector("#vehicleSubmit"),
-  cancel: document.querySelector("#cancelForm")
+  cancel: document.querySelector("#cancelForm"),
+  deleteVehicle: document.querySelector("#deleteVehicle")
 };
 
 const IMAGE_HINT_DEFAULT = "JPG or PNG, up to 15 MB. It's auto-compressed before saving.";
@@ -93,6 +94,7 @@ function initForm() {
     formEls.insurance.value = vehicle.insuranceExpiry || "";
     imageData = vehicle.image || "";
     showImage();
+    formEls.deleteVehicle.hidden = false;
   }
   setImageHint(IMAGE_HINT_DEFAULT, false);
 
@@ -171,6 +173,22 @@ formEls.vehicleForm.addEventListener("submit", async (event) => {
 
   await withButtonBusy(formEls.submit, "Saving…", () => persist());
   leave();
+});
+
+formEls.deleteVehicle.addEventListener("click", async () => {
+  const vehicle = getVehicle(editId);
+  if (!vehicle) return;
+  const ok = await confirmDialog({
+    title: `Delete "${vehicle.name || "this vehicle"}"?`,
+    message: "The vehicle and all its service logs will be deleted. This can't be undone.",
+    confirmLabel: "Delete",
+    danger: true
+  });
+  if (!ok) return;
+  state.vehicles = state.vehicles.filter((item) => item.id !== editId);
+  await withButtonBusy(formEls.deleteVehicle, "Deleting…", () => persist());
+  dirty = false;
+  window.location.replace("./index.html");
 });
 
 formEls.cancel.addEventListener("click", tryLeave);

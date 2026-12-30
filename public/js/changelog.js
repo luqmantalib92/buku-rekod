@@ -3,6 +3,18 @@
 
 const CHANGELOG = [
   {
+    version: "2.3.0",
+    date: "2026-12-30",
+    notes: [
+      "A simpler Home: just your vehicle, what's upcoming or due, and Add record. The calendar is gone; each item now shows its due date instead.",
+      "Upcoming & due names the actual work, like \"Gear oil change\", with the category in small text underneath.",
+      "Overdue and due-soon items always show, followed by the next three. Tap Show all for the rest.",
+      "Pick your vehicle from the plate number at the top right.",
+      "The vehicle card is smaller: tap it to open the logbook, or tap Update to change the odometer. Log service is gone, since Add record does the same thing.",
+      "Delete vehicle has moved to the bottom of the Edit vehicle page."
+    ]
+  },
+  {
     version: "2.2.0",
     date: "2026-10-09",
     notes: [
