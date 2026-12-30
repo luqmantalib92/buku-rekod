@@ -1367,22 +1367,6 @@ input[type="checkbox"] {
   color: var(--danger);
 }
 
-/* Read-only item list on record cards. */
-.item-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.item-chip {
-  padding: 3px 10px;
-  border-radius: 6px;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 /* ---- Segmented control ---- */
 
 .segmented {
@@ -2403,56 +2387,74 @@ input[type="checkbox"] {
   gap: 8px;
 }
 
+.record-title {
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.record-actions {
+  margin: -6px -8px 0 0;
+}
+
 .record-when {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-}
-
-.record-date {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.record-right {
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-  margin-right: -8px;
-  margin-top: -4px;
-}
-
-.record-cost {
-  padding-top: 7px;
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: 800;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.record-workshop {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: -4px;
+  gap: 4px 10px;
+  margin-top: -6px;
   color: var(--muted);
   font-size: 14px;
   font-weight: 600;
 }
 
-.record-workshop svg {
-  width: 16px;
-  height: 16px;
-  margin-top: 2px;
+.record-odo {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-.record-tags {
+.record-next {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.record-next-item {
+  display: grid;
+  gap: 2px;
+}
+
+.record-next-item + .record-next-item {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.record-next-head {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 8px;
+}
+
+.record-next-head,
+.record-next-date {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.record-next-target {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .record-notes {
@@ -2462,26 +2464,20 @@ input[type="checkbox"] {
   line-height: 1.5;
 }
 
-.record-next {
+.record-foot {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 13px;
   font-weight: 600;
 }
 
-.record-next svg {
-  width: 15px;
-  height: 15px;
-}
-
-.record-next strong {
-  color: var(--ink);
+.record-cost {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
