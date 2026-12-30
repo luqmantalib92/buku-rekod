@@ -674,6 +674,28 @@ function renderSkeletonCards(container, count = 3) {
   container.replaceChildren(frag);
 }
 
+// Stand-in for a form while its data loads: the form starts out `hidden` in
+// the page, and revealForm() swaps it in once it has been filled.
+function renderSkeletonForm(cards = 3) {
+  const container = document.querySelector("#formLoading");
+  container.replaceChildren(...Array.from({ length: cards }, () => {
+    const card = document.createElement("div");
+    card.className = "skeleton-card";
+    card.setAttribute("aria-hidden", "true");
+    for (const cls of ["skeleton-line-lg", "skeleton-line-sm", "skeleton-field", "skeleton-line-sm", "skeleton-field"]) {
+      const line = document.createElement("div");
+      line.className = `skeleton-line ${cls}`;
+      card.append(line);
+    }
+    return card;
+  }));
+}
+
+function revealForm(form) {
+  document.querySelector("#formLoading").hidden = true;
+  form.hidden = false;
+}
+
 /* ---- Boot ---- */
 
 // Pages are separate documents but the SDK is shared — initialize once.

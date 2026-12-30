@@ -286,7 +286,6 @@ function initForm() {
     return;
   }
 
-  recordEls.formSubtitle.textContent = "Log what was done, where and for how much.";
   recordEls.formVehicleName.textContent = vehicle.name || "Unnamed vehicle";
   recordEls.formVehiclePlate.textContent = vehicle.plate || "";
   recordEls.formVehiclePlate.hidden = !vehicle.plate;
@@ -306,11 +305,8 @@ function initForm() {
     recordEls.itemSuggestions.append(option);
   }
 
+  revealForm(recordEls.serviceForm);
   if (record) {
-    document.title = "Edit service record | Buku Rekod";
-    recordEls.formHeading.textContent = "Edit service record";
-    recordEls.formSubtitle.textContent = "Update what was done, where and for how much.";
-    recordEls.submit.textContent = "Save changes";
     recordEls.serviceForm.date.value = record.date || "";
     recordEls.serviceForm.odometer.value = record.odometer || "";
     recordEls.serviceForm.workshop.value = record.workshop || "";
@@ -384,4 +380,15 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 
+// Known from the address, so the heading is right while the data loads.
+if (recordId) {
+  document.title = "Edit service record | Buku Rekod";
+  recordEls.formHeading.textContent = "Edit service record";
+  recordEls.formSubtitle.textContent = "Update what was done, where and for how much.";
+  recordEls.submit.textContent = "Save changes";
+} else {
+  recordEls.formSubtitle.textContent = "Log what was done, where and for how much.";
+}
+
+renderSkeletonForm();
 bootWithFallback(initForm);

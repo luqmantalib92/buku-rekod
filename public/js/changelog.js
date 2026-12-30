@@ -3,6 +3,13 @@
 
 const CHANGELOG = [
   {
+    version: "3.0.2",
+    date: "2026-12-30",
+    notes: [
+      "The service record and vehicle edit pages now show a loading placeholder until your data is ready, instead of an empty form."
+    ]
+  },
+  {
     version: "3.0.1",
     date: "2026-12-30",
     notes: [
