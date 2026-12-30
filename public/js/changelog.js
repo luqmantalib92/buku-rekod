@@ -3,6 +3,15 @@
 
 const CHANGELOG = [
   {
+    version: "3.2.0",
+    date: "2026-12-30",
+    notes: [
+      "Service reminders are now one line each: the item and how far over or how long is left, most urgent first. Tap one to open its service record.",
+      "The vehicle details at the top of the logbook take up much less space.",
+      "If road tax or insurance has no date yet, tap Add date to set it."
+    ]
+  },
+  {
     version: "3.1.0",
     date: "2026-12-30",
     notes: [

@@ -1,5 +1,5 @@
 /* Vehicle page: one vehicle's service logbook — a summary card (photo,
-   odometer, road tax / insurance), a rail of reminders, and the
+   odometer, road tax / insurance), one line per reminder, and the
    service records as a timeline, newest first. Adding/editing a record
    happens on record-form.html; editing the vehicle itself happens on
    vehicle-form.html. */
@@ -12,25 +12,16 @@ const vehicleEls = {
   recordTemplate: document.querySelector("#recordTemplate"),
   historySub: document.querySelector("#historySub"),
   remindersSection: document.querySelector("#remindersSection"),
-  reminderRail: document.querySelector("#reminderRail"),
-  reminderCount: document.querySelector("#reminderCount"),
-  reminderCardTemplate: document.querySelector("#reminderCardTemplate"),
+  reminderList: document.querySelector("#reminderList"),
   editVehicle: document.querySelector("#editVehicle"),
   summaryImage: document.querySelector("#summaryImage"),
   summaryVehicle: document.querySelector("#summaryVehicle"),
-  summaryPlate: document.querySelector("#summaryPlate"),
-  summaryModel: document.querySelector("#summaryModel"),
+  summaryMeta: document.querySelector("#summaryMeta"),
   summaryOdometer: document.querySelector("#summaryOdometer"),
   summaryOdometerMeta: document.querySelector("#summaryOdometerMeta"),
   updateOdometer: document.querySelector("#updateOdometer"),
-  summaryLastServiceMeta: document.querySelector("#summaryLastServiceMeta"),
-  roadTaxRow: document.querySelector("#roadTaxRow"),
-  summaryRoadTax: document.querySelector("#summaryRoadTax"),
-  summaryRoadTaxMeta: document.querySelector("#summaryRoadTaxMeta"),
-  insuranceRow: document.querySelector("#insuranceRow"),
-  summaryInsurance: document.querySelector("#summaryInsurance"),
-  summaryInsuranceMeta: document.querySelector("#summaryInsuranceMeta"),
-  expiryHint: document.querySelector("#expiryHint")
+  roadTaxLink: document.querySelector("#roadTaxLink"),
+  insuranceLink: document.querySelector("#insuranceLink")
 };
 
 function currentVehicleId() {
@@ -41,10 +32,19 @@ function goHome() {
   window.location.href = "./index.html";
 }
 
-function openRecordForm(recordId) {
+function recordFormHref(recordId) {
   const id = encodeURIComponent(currentVehicleId());
   const suffix = recordId ? `&record=${encodeURIComponent(recordId)}` : "";
-  window.location.href = `./record-form.html?vehicle=${id}${suffix}`;
+  return `./record-form.html?vehicle=${id}${suffix}`;
+}
+
+function openRecordForm(recordId) {
+  window.location.href = recordFormHref(recordId);
+}
+
+function dayCount(days) {
+  const count = Math.abs(days);
+  return `${count} ${count === 1 ? "day" : "days"}`;
 }
 
 // Human text for a next-service status. Distance wins once the km target has
@@ -56,19 +56,22 @@ function dueText(status) {
     if (status.kmLeft === 0) return "due now";
     return `in ${km} km`;
   }
-  const count = Math.abs(status.days);
-  const days = `${count} ${count === 1 ? "day" : "days"}`;
+  const days = dayCount(status.days);
   if (status.days < 0) return `${days} overdue`;
   if (status.days === 0) return "due today";
   return `in ${days}`;
 }
 
-// Pill text for a road tax / insurance expiry entry.
-function expiryText(entry) {
-  if (entry.days < 0) return `Expired ${Math.abs(entry.days)}d ago`;
-  if (entry.days === 0) return "Expires today";
-  if (entry.status === "ok" && entry.days > 60) return `${Math.round(entry.days / 30)} months left`;
-  return `${entry.days} day(s) left`;
+// "13 days left", or "5 months left" when it's far enough not to matter.
+function daysLeftText(days) {
+  return days > 60 ? `${Math.round(days / 30)} months left` : `${dayCount(days)} left`;
+}
+
+// Text for a road tax / insurance expiry entry.
+function expiryText({ days }) {
+  if (days < 0) return `Expired ${dayCount(days)} ago`;
+  if (days === 0) return "Expires today";
+  return daysLeftText(days);
 }
 
 // "today" / "yesterday" / "3 days ago" / a date, for the odometer stamp.
@@ -86,7 +89,8 @@ function updateSummary(vehicle) {
   const odometer = latestOdometer(vehicle);
 
   setShellTitle(vehicle.name || "Vehicle");
-  vehicleEls.editVehicle.href = `./vehicle-form.html?id=${encodeURIComponent(vehicle.id)}`;
+  const editHref = `./vehicle-form.html?id=${encodeURIComponent(vehicle.id)}`;
+  vehicleEls.editVehicle.href = editHref;
 
   if (vehicle.image) {
     vehicleEls.summaryImage.src = vehicle.image;
@@ -96,98 +100,57 @@ function updateSummary(vehicle) {
   }
 
   vehicleEls.summaryVehicle.textContent = vehicle.name || "Unnamed vehicle";
-  vehicleEls.summaryPlate.textContent = vehicle.plate || "No plate";
-  vehicleEls.summaryModel.textContent = vehicle.model || "";
-  vehicleEls.summaryModel.hidden = !vehicle.model;
+  // Two lines: which vehicle, then its last service.
+  vehicleEls.summaryMeta.textContent = [
+    [vehicle.plate, vehicle.model],
+    [latestRecord ? `Last service ${formatDate(latestRecord.date)}` : "No service records yet", latestRecord?.workshop]
+  ].map((line) => line.filter(Boolean).join(" · ")).filter(Boolean).join("\n");
 
   renderKmMetric(vehicleEls.summaryOdometer, odometer);
   vehicleEls.summaryOdometerMeta.textContent = vehicle.odometerDate
     ? `Updated ${relativeDay(vehicle.odometerDate)}`
-    : "Latest saved reading";
-  vehicleEls.summaryLastServiceMeta.textContent = latestRecord
-    ? `Last service ${formatDate(latestRecord.date)} · ${latestRecord.workshop || "unspecified workshop"}`
-    : "No service records yet";
+    : "Current odometer";
 
   const expiries = new Map(vehicleExpiries(vehicle).map((entry) => [entry.field, entry]));
-  let anySet = false;
-  for (const [field, rowEl, valueEl, pillEl] of [
-    ["roadTaxExpiry", vehicleEls.roadTaxRow, vehicleEls.summaryRoadTax, vehicleEls.summaryRoadTaxMeta],
-    ["insuranceExpiry", vehicleEls.insuranceRow, vehicleEls.summaryInsurance, vehicleEls.summaryInsuranceMeta]
-  ]) {
+  for (const [field, link] of [["roadTaxExpiry", vehicleEls.roadTaxLink], ["insuranceExpiry", vehicleEls.insuranceLink]]) {
     const entry = expiries.get(field);
-    anySet = anySet || Boolean(entry);
-    valueEl.textContent = entry ? formatDate(entry.date) : "Not set";
-    rowEl.className = entry ? `expiry-row is-${entry.status}` : "expiry-row";
-    pillEl.hidden = !entry;
-    if (entry) {
-      pillEl.className = `pill pill-${entry.status}`;
-      pillEl.textContent = expiryText(entry);
-    }
+    link.href = editHref;
+    link.className = `expiry is-${entry ? entry.status : "unset"}`;
+    link.querySelector(".expiry-date").textContent = entry ? formatDate(entry.date) : "Add date";
+    link.querySelector(".expiry-left").textContent = entry ? expiryText(entry) : "";
   }
-  vehicleEls.expiryHint.textContent = anySet
-    ? "Badges turn amber 30 days before expiry and red once expired."
-    : "Add road tax and insurance dates in Edit details to get expiry warnings.";
 }
 
-/* ---- Reminder rail ---- */
+/* ---- Reminders ---- */
 
-const REMINDER_STATUS = {
-  overdue: { label: "Overdue", icon: "alert" },
-  "due-soon": { label: "Due soon", icon: "clock" },
-  ok: { label: "On track", icon: "check-circle" }
-};
+// The one number that matters: distance once the km target has passed,
+// otherwise whichever of km or days is more urgent.
+function reminderText({ days, kmLeft, by }) {
+  const km = kmLeft === null ? "" : `${Math.abs(kmLeft).toLocaleString("en-MY")} km`;
+  if (kmLeft !== null && kmLeft < 0) return `${km} over`;
+  if (by === "km") return kmLeft === 0 ? "Due now" : `${km} left`;
+  if (days < 0) return `${dayCount(days)} over`;
+  if (days === 0) return "Due today";
+  return daysLeftText(days);
+}
 
-function buildReminderCard(reminder, currentOdometer) {
-  const card = vehicleEls.reminderCardTemplate.content.firstElementChild.cloneNode(true);
-  card.classList.add(`is-${reminder.status}`);
-
-  const iconEl = card.querySelector(".reminder-card-icon");
-  iconEl.classList.add(`is-${reminder.status}`);
-  iconEl.append(iconNode(reminder.category));
-
-  const info = REMINDER_STATUS[reminder.status] || REMINDER_STATUS.ok;
-  const pill = card.querySelector(".reminder-card-status");
-  pill.classList.add(`pill-${reminder.status}`);
-  pill.textContent = info.label;
-
-  card.querySelector(".reminder-card-label").textContent = reminder.items.join(", ");
-
-  // Headline target: the km reading when tracked by odometer, else the date.
-  const hasKm = reminder.kmLeft !== null && reminder.kmLeft !== undefined;
-  const target = card.querySelector(".reminder-card-target");
-  const sub = card.querySelector(".reminder-card-sub");
-  if (hasKm) {
-    renderKmMetric(target, currentOdometer + reminder.kmLeft);
-    sub.textContent = reminder.nextDate ? `or ${formatDate(reminder.nextDate)}` : "Odometer reminder";
-  } else {
-    target.textContent = formatDate(reminder.nextDate);
-    sub.textContent = "Date reminder";
-  }
-
-  const footLabel = card.querySelector(".reminder-card-foot-label");
-  const footValue = card.querySelector(".reminder-card-foot-value");
-  const overdue = reminder.status === "overdue";
-  footLabel.textContent = overdue ? "Over by" : "Remaining";
-  const parts = [];
-  // "Over by" lists only what is over: a service can be past its km but not
-  // yet its date.
-  if (hasKm && (!overdue || reminder.kmLeft < 0)) parts.push(`${Math.abs(reminder.kmLeft).toLocaleString("en-MY")} km`);
-  if (reminder.days !== null && (!overdue || reminder.days < 0)) parts.push(`${Math.abs(reminder.days)} d`);
-  footValue.textContent = parts.join(" · ") || "-";
-  return card;
+function buildReminderRow(reminder) {
+  const row = document.createElement("a");
+  row.className = `reminder-row is-${reminder.status}`;
+  row.href = recordFormHref(reminder.recordId);
+  const name = document.createElement("span");
+  name.textContent = reminder.items.join(", ");
+  const left = document.createElement("span");
+  left.className = "reminder-left";
+  left.textContent = reminderText(reminder);
+  row.append(name, left);
+  return row;
 }
 
 function renderReminders(vehicle) {
   const reminders = vehicleReminders(vehicle);
   vehicleEls.remindersSection.hidden = !reminders.length;
-  vehicleEls.reminderRail.replaceChildren();
-  if (!reminders.length) return;
-  const currentOdometer = latestOdometer(vehicle);
-  const urgent = reminders.filter((reminder) => reminder.status !== "ok").length;
-  vehicleEls.reminderCount.textContent = urgent ? `${urgent} need attention` : `${reminders.length} tracked`;
-  for (const reminder of reminders) {
-    vehicleEls.reminderRail.append(buildReminderCard(reminder, currentOdometer));
-  }
+  vehicleEls.reminderList.replaceChildren(...reminders.map(buildReminderRow));
 }
 
 /* ---- Records timeline ---- */
