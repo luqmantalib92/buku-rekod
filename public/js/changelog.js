@@ -3,6 +3,13 @@
 
 const CHANGELOG = [
   {
+    version: "3.0.1",
+    date: "2026-12-30",
+    notes: [
+      "Tapping an item under Upcoming & due on Home now opens that service record, instead of the vehicle's logbook. Road tax and insurance open the vehicle's details, where you change the dates."
+    ]
+  },
+  {
     version: "3.0.0",
     date: "2026-12-30",
     notes: [

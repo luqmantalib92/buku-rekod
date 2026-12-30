@@ -37,6 +37,10 @@ function vehicleHref(id) {
   return `./vehicle.html?id=${encodeURIComponent(id)}`;
 }
 
+function recordHref(vehicleId, recordId) {
+  return `./record-form.html?vehicle=${encodeURIComponent(vehicleId)}&record=${encodeURIComponent(recordId)}`;
+}
+
 function openRecordForm(id) {
   window.location.href = `./record-form.html?vehicle=${encodeURIComponent(id)}`;
 }
@@ -109,6 +113,7 @@ function collectDue(vehicle) {
   return [
     ...vehicleReminders(vehicle).map((reminder) => ({
       title: reminderTitle(reminder),
+      href: recordHref(vehicle.id, reminder.recordId),
       category: reminder.label,
       status: reminder.status,
       meta: serviceMeta(reminder),
@@ -117,6 +122,7 @@ function collectDue(vehicle) {
     })),
     ...vehicleExpiries(vehicle).map((entry) => ({
       title: entry.label,
+      href: `./vehicle-form.html?id=${encodeURIComponent(vehicle.id)}`,
       category: "",
       status: entry.status,
       meta: expiryMeta(entry),
@@ -132,12 +138,12 @@ const STATUS_PILLS = {
   ok: { label: "On track", icon: "check-circle" }
 };
 
-// One card: what's due, its category, status pill, and when. Links to the
-// vehicle's logbook.
-function buildDueCard(vehicle, { title, category, meta, status }) {
+// One card: what's due, its category, status pill, and when. Opens the record
+// that set the reminder, or the vehicle's details for road tax / insurance.
+function buildDueCard({ title, href, category, meta, status }) {
   const link = document.createElement("a");
   link.className = `due-card is-${status}`;
-  link.href = vehicleHref(vehicle.id);
+  link.href = href;
 
   const top = document.createElement("div");
   top.className = "due-card-top";
@@ -174,7 +180,7 @@ function renderSchedule(vehicle) {
     ? `${urgent} item${urgent === 1 ? " needs" : "s need"} attention`
     : "All on track";
 
-  homeEls.scheduleList.replaceChildren(...visible.map((item) => buildDueCard(vehicle, item)));
+  homeEls.scheduleList.replaceChildren(...visible.map((item) => buildDueCard(item)));
   homeEls.scheduleEmpty.hidden = items.length > 0;
   homeEls.scheduleMore.hidden = visible.length === items.length;
   homeEls.scheduleMore.textContent = `Show all (${items.length})`;
