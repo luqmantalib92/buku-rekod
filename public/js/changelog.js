@@ -3,6 +3,15 @@
 
 const CHANGELOG = [
   {
+    version: "3.3.0",
+    date: "2026-12-30",
+    notes: [
+      "Mark serviced now opens a new record with the items, date, odometer, workshop and next service filled in. Check it and save.",
+      "The old reminder stays on until you save the new record, so nothing gets lost if you cancel.",
+      "To end a reminder without a new record, use Stop reminder in the same menu. You can turn it back on there too."
+    ]
+  },
+  {
     version: "3.2.0",
     date: "2026-12-30",
     notes: [

@@ -38,6 +38,11 @@ function recordFormHref(recordId) {
   return `./record-form.html?vehicle=${id}${suffix}`;
 }
 
+// A new record filled in from an existing one's due items.
+function logAgainHref(recordId) {
+  return `${recordFormHref()}&from=${encodeURIComponent(recordId)}`;
+}
+
 function openRecordForm(recordId) {
   window.location.href = recordFormHref(recordId);
 }
@@ -239,22 +244,33 @@ function buildRecordCard(vehicle, record, currentOdometer) {
   nextEl.hidden = !blocks.length;
   nextEl.append(...blocks.map(({ items, status }) => buildNextBlock(items, status, items.length < record.items.length)));
 
-  // Timeline dot colour + the mark-serviced menu item.
-  const doneBtn = item.querySelector(".record-done");
+  // Timeline dot colour + what became of a record with nothing pending: its
+  // work was logged again, or its reminder was turned off.
+  const settledEl = item.querySelector(".record-settled");
   const hadTarget = record.items.some((entry) => entry.nextDate || entry.nextOdometer);
   if (blocks[0]?.status) {
     item.classList.add(`is-${blocks[0].status.status}`);
   } else if (hadTarget && !blocks.length) {
-    item.querySelector(".record-serviced").hidden = false;
-    item.classList.add("is-done");
+    const stopped = current.length > 0;
+    settledEl.hidden = false;
+    settledEl.textContent = stopped ? "Reminder off" : "Serviced";
+    settledEl.classList.toggle("pill-ok", !stopped);
+    item.classList.add(stopped ? "is-history" : "is-done");
   } else {
     item.classList.add("is-history");
   }
-  doneBtn.hidden = !current.length;
-  item.querySelector(".record-done-label").textContent = pending.length ? "Mark serviced" : "Undo serviced";
-  doneBtn.addEventListener("click", () => setServiced(record.id, pending.length > 0));
 
-  // Kebab menu (Mark serviced / Edit / Delete).
+  // Logging the work again is what settles a reminder, so Mark serviced only
+  // opens the form: cancelling it leaves the reminder on.
+  const doneBtn = item.querySelector(".record-done");
+  doneBtn.hidden = !pending.length;
+  doneBtn.addEventListener("click", () => { window.location.href = logAgainHref(record.id); });
+  const reminderBtn = item.querySelector(".record-reminder");
+  reminderBtn.hidden = !current.length;
+  item.querySelector(".record-reminder-label").textContent = pending.length ? "Stop reminder" : "Turn reminder on";
+  reminderBtn.addEventListener("click", () => setReminderStopped(record.id, pending.length > 0));
+
+  // Kebab menu (Mark serviced / Edit / Stop reminder / Delete).
   const menuBtn = item.querySelector(".record-menu-btn");
   const menu = item.querySelector(".record-menu");
   menuBtn.addEventListener("click", (event) => {
@@ -291,7 +307,8 @@ function renderRecords(vehicle) {
 }
 
 // Settle (or bring back) every reminder this record still decides.
-async function setServiced(recordId, done) {
+// Turns a record's reminders off (or back on) without logging new work.
+async function setReminderStopped(recordId, done) {
   const vehicle = getVehicle(currentVehicleId());
   const record = vehicle && vehicle.records.find((entry) => entry.id === recordId);
   if (!record) return;

@@ -705,6 +705,8 @@ svg {
 }
 
 .count-badge {
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   min-height: 22px;
