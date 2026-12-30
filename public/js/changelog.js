@@ -3,6 +3,13 @@
 
 const CHANGELOG = [
   {
+    version: "3.0.3",
+    date: "2026-12-30",
+    notes: [
+      "Fixed on iPhone: the keyboard no longer covers the Update odometer box, so you can see the number and the Save button while typing."
+    ]
+  },
+  {
     version: "3.0.2",
     date: "2026-12-30",
     notes: [
