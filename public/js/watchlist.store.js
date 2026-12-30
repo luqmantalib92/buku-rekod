@@ -118,7 +118,7 @@ async function toggleWatched(id) {
   const item = watchlist.items.find((entry) => entry.id === id);
   if (!item) return false;
   item.watched = !item.watched;
-  item.watchedAt = item.watched ? new Date().toISOString().slice(0, 10) : "";
+  item.watchedAt = item.watched ? todayISO() : "";
   await persist();
   return item.watched;
 }

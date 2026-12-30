@@ -1,7 +1,10 @@
 /* Service record create / edit page.
    - record-form.html?vehicle=<id>              → add a record to that vehicle
    - record-form.html?vehicle=<id>&record=<rid> → edit that record
-   Always returns to the vehicle's logbook. */
+   Always returns to the vehicle's logbook.
+
+   `chosen` is the list of items done on this visit, each with its own next
+   date / odometer. The category chips only filter which presets are on show. */
 
 const recordEls = {
   formHeading: document.querySelector("#formHeading"),
@@ -9,19 +12,22 @@ const recordEls = {
   serviceForm: document.querySelector("#serviceForm"),
   serviceDate: document.querySelector("#serviceDate"),
   odometerHint: document.querySelector("#odometerHint"),
-  serviceCategory: document.querySelector("#serviceCategory"),
   categoryChips: document.querySelector("#categoryChips"),
-  categoryError: document.querySelector("#categoryError"),
+  itemChips: document.querySelector("#serviceItemChips"),
+  chipsHint: document.querySelector("#chipsHint"),
   itemCount: document.querySelector("#itemCount"),
+  customItem: document.querySelector("#customItem"),
+  addCustomItem: document.querySelector("#addCustomItem"),
+  itemSuggestions: document.querySelector("#itemSuggestions"),
+  itemsError: document.querySelector("#itemsError"),
+  nextSection: document.querySelector("#nextSection"),
+  dueItems: document.querySelector("#dueItems"),
+  dueItemTemplate: document.querySelector("#dueItemTemplate"),
   formVehicleName: document.querySelector("#formVehicleName"),
   formVehiclePlate: document.querySelector("#formVehiclePlate"),
   recentWorkshops: document.querySelector("#recentWorkshops"),
   recentWorkshopChips: document.querySelector("#recentWorkshopChips"),
-  itemChips: document.querySelector("#serviceItemChips"),
-  chipsHint: document.querySelector("#chipsHint"),
   workshopSuggestions: document.querySelector("#workshopSuggestions"),
-  suggestNext: document.querySelector("#suggestNext"),
-  suggestNote: document.querySelector("#suggestNote"),
   submit: document.querySelector("#serviceSubmit"),
   cancel: document.querySelector("#cancelForm")
 };
@@ -31,7 +37,12 @@ const vehicleId = params.get("vehicle");
 const recordId = params.get("record");
 const returnHref = `./vehicle.html?id=${encodeURIComponent(vehicleId || "")}`;
 
-const selectedItems = new Set();
+const { itemKey } = GarageConvert;
+
+// { name, category, nextDate, nextOdometer, done, auto, source }. `auto` items
+// follow the date and odometer above until their own fields are touched.
+let chosen = [];
+let shownCategory = null;
 let dirty = false;
 
 // After a successful save: go to the vehicle logbook and replace the form in
@@ -56,94 +67,182 @@ async function tryLeave() {
   goBack(vehicleId ? returnHref : "./index.html");
 }
 
-// Categories live in a (visually hidden) <select> so the form data and
-// required-validation stay native; the chip row is the control you touch and
-// just drives the select.
-function populateCategories() {
-  for (const category of getCategories()) {
-    const option = document.createElement("option");
-    option.value = category.key;
-    option.textContent = category.label;
-    recordEls.serviceCategory.append(option);
+/* ---- Choosing items ---- */
 
+function isChosen(name) {
+  return chosen.some((item) => itemKey(item.name) === itemKey(name));
+}
+
+function categoryOf(name) {
+  const key = itemKey(name);
+  const preset = getCategories().find((category) => category.items.some((item) => itemKey(item) === key));
+  if (preset) return preset.key;
+  const used = state.vehicles.flatMap((vehicle) => vehicle.records).flatMap((record) => record.items)
+    .find((item) => itemKey(item.name) === key);
+  return used ? used.category : shownCategory || "other";
+}
+
+function addItem(name) {
+  if (isChosen(name)) return;
+  const item = { name, category: categoryOf(name), nextDate: "", nextOdometer: "", done: false, auto: true, source: "" };
+  chosen.push(item);
+  suggestFor(item);
+  itemsChanged();
+}
+
+function removeItem(name) {
+  chosen = chosen.filter((item) => itemKey(item.name) !== itemKey(name));
+  itemsChanged();
+}
+
+function itemsChanged() {
+  dirty = true;
+  if (chosen.length) recordEls.itemsError.hidden = true;
+  renderItemChips();
+  renderDueItems();
+}
+
+function renderCategoryChips() {
+  recordEls.categoryChips.replaceChildren(...getCategories().map((category) => {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "chip";
-    chip.dataset.value = category.key;
     chip.setAttribute("role", "radio");
-    chip.setAttribute("aria-checked", "false");
+    chip.setAttribute("aria-checked", String(category.key === shownCategory));
     chip.append(iconNode(category.key), category.label);
     chip.addEventListener("click", () => {
-      if (recordEls.serviceCategory.value === category.key) return;
-      recordEls.serviceCategory.value = category.key;
-      recordEls.serviceCategory.dispatchEvent(new Event("change"));
+      shownCategory = category.key;
+      for (const other of recordEls.categoryChips.children) other.setAttribute("aria-checked", String(other === chip));
+      renderItemChips();
     });
-    recordEls.categoryChips.append(chip);
-  }
-}
-
-function syncCategoryChips() {
-  const value = recordEls.serviceCategory.value;
-  for (const chip of recordEls.categoryChips.querySelectorAll(".chip")) {
-    chip.setAttribute("aria-checked", String(chip.dataset.value === value));
-  }
-  if (value) recordEls.categoryError.hidden = true;
-}
-
-// The hidden select can't show its own validation bubble, so say it inline.
-recordEls.serviceCategory.addEventListener("invalid", () => {
-  recordEls.categoryError.hidden = false;
-  recordEls.categoryChips.scrollIntoView({ block: "center", behavior: "smooth" });
-});
-
-function updateItemCount() {
-  const count = selectedItems.size;
-  recordEls.itemCount.hidden = count === 0;
-  recordEls.itemCount.textContent = `${count} selected`;
+    return chip;
+  }));
 }
 
 function renderItemChips() {
-  const category = getCategories().find((entry) => entry.key === recordEls.serviceCategory.value);
-  recordEls.itemChips.replaceChildren();
-  selectedItems.clear();
-  updateItemCount();
-  syncCategoryChips();
-
-  if (!category) {
-    recordEls.itemChips.hidden = true;
-    recordEls.chipsHint.textContent = "Pick a category to see common items.";
-    recordEls.chipsHint.hidden = false;
-    return;
-  }
-
-  if (!category.items.length) {
-    recordEls.itemChips.hidden = true;
-    recordEls.chipsHint.textContent = "No preset items for this category — use Details below.";
-    recordEls.chipsHint.hidden = false;
-    return;
-  }
-
-  recordEls.chipsHint.hidden = true;
-  recordEls.itemChips.hidden = false;
-  for (const item of category.items) {
+  const category = getCategories().find((entry) => entry.key === shownCategory);
+  const items = category ? category.items : [];
+  recordEls.itemChips.hidden = !items.length;
+  recordEls.chipsHint.hidden = items.length > 0;
+  recordEls.itemChips.replaceChildren(...items.map((name) => {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "chip chip-soft chip-sm";
-    chip.textContent = item;
-    chip.setAttribute("aria-pressed", "false");
+    chip.textContent = name;
+    chip.setAttribute("aria-pressed", String(isChosen(name)));
     chip.addEventListener("click", () => {
-      const on = chip.getAttribute("aria-pressed") === "true";
-      chip.setAttribute("aria-pressed", String(!on));
-      chip.classList.toggle("chip-on", !on);
-      if (on) selectedItems.delete(item);
-      else selectedItems.add(item);
-      updateItemCount();
-      dirty = true;
-      if (!on) maybeAutoSuggest();
+      const at = [...recordEls.itemChips.children].indexOf(chip);
+      if (isChosen(name)) removeItem(name);
+      else addItem(name);
+      // The chips were rebuilt; keep keyboard focus on the same one.
+      recordEls.itemChips.children[at].focus({ preventScroll: true });
     });
-    recordEls.itemChips.append(chip);
-  }
+    return chip;
+  }));
+  recordEls.itemCount.hidden = !chosen.length;
+  recordEls.itemCount.textContent = `${chosen.length} selected`;
 }
+
+// Use the name as it's already written elsewhere, so "gear OIL" joins "Gear oil".
+function addTypedItem() {
+  const typed = recordEls.customItem.value.trim().replace(/\s+/g, " ");
+  if (!typed) return;
+  addItem(getItemNames().find((name) => itemKey(name) === itemKey(typed)) || typed);
+  recordEls.customItem.value = "";
+}
+
+recordEls.addCustomItem.addEventListener("click", () => {
+  addTypedItem();
+  recordEls.customItem.focus();
+});
+recordEls.customItem.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter") return;
+  event.preventDefault(); // Enter adds the item instead of saving the form
+  addTypedItem();
+});
+
+/* ---- When each item is next due ---- */
+
+const SOURCE_HINTS = {
+  history: "Same gap as last time on this vehicle.",
+  typical: "Typical gap for this item. Adjust it if your vehicle differs."
+};
+
+function suggestFor(item) {
+  if (!item.auto) return;
+  const form = recordEls.serviceForm;
+  Object.assign(item, suggestItemNext(getVehicle(vehicleId), {
+    name: item.name,
+    date: form.date.value,
+    odometer: form.odometer.value,
+    exceptRecord: recordId
+  }));
+}
+
+function dueLabel(item) {
+  if (item.done) return "Serviced";
+  return dueTargets(item) || "No reminder";
+}
+
+function renderDueItems() {
+  const openKeys = new Set([...recordEls.dueItems.children].filter((row) => row.open).map((row) => row.dataset.key));
+  recordEls.nextSection.hidden = !chosen.length;
+  recordEls.dueItems.replaceChildren(...chosen.map((item) => {
+    const row = recordEls.dueItemTemplate.content.firstElementChild.cloneNode(true);
+    row.dataset.key = itemKey(item.name);
+    row.open = openKeys.has(row.dataset.key);
+    row.querySelector(".due-item-name").textContent = item.name;
+    const when = row.querySelector(".due-item-when");
+    const source = row.querySelector(".due-item-source");
+    const dateInput = row.querySelector(".due-item-date");
+    const odometerInput = row.querySelector(".due-item-odometer");
+    const sync = () => {
+      when.textContent = dueLabel(item);
+      source.textContent = SOURCE_HINTS[item.source] || "";
+      source.hidden = !source.textContent;
+    };
+    dateInput.value = item.nextDate || "";
+    odometerInput.value = item.nextOdometer || "";
+    sync();
+
+    const edited = () => {
+      Object.assign(item, {
+        nextDate: dateInput.value,
+        nextOdometer: odometerInput.value ? Number(odometerInput.value) : "",
+        done: false, // a new target is a new reminder
+        auto: false,
+        source: ""
+      });
+      sync();
+    };
+    dateInput.addEventListener("input", edited);
+    odometerInput.addEventListener("input", edited);
+
+    const all = row.querySelector(".due-item-all");
+    all.hidden = chosen.length < 2;
+    all.addEventListener("click", () => {
+      const { nextDate, nextOdometer } = item;
+      for (const other of chosen) Object.assign(other, { nextDate, nextOdometer, done: false, auto: false, source: "" });
+      itemsChanged();
+    });
+    row.querySelector(".due-item-clear").addEventListener("click", () => {
+      Object.assign(item, { nextDate: "", nextOdometer: "", done: false, auto: false, source: "" });
+      itemsChanged();
+    });
+    row.querySelector(".due-item-remove").addEventListener("click", () => removeItem(item.name));
+    return row;
+  }));
+}
+
+// The suggestions are measured from this visit's date and odometer.
+for (const input of [recordEls.serviceForm.date, recordEls.serviceForm.odometer]) {
+  input.addEventListener("input", () => {
+    chosen.forEach(suggestFor);
+    renderDueItems();
+  });
+}
+
+/* ---- The rest of the form ---- */
 
 function populateWorkshopSuggestions() {
   recordEls.workshopSuggestions.replaceChildren();
@@ -191,7 +290,6 @@ function initForm() {
   recordEls.formVehicleName.textContent = vehicle.name || "Unnamed vehicle";
   recordEls.formVehiclePlate.textContent = vehicle.plate || "";
   recordEls.formVehiclePlate.hidden = !vehicle.plate;
-  populateCategories();
   populateWorkshopSuggestions();
   renderRecentWorkshops();
 
@@ -202,25 +300,25 @@ function initForm() {
     return;
   }
 
+  for (const name of getItemNames()) {
+    const option = document.createElement("option");
+    option.value = name;
+    recordEls.itemSuggestions.append(option);
+  }
+
   if (record) {
     document.title = "Edit service record | Buku Rekod";
     recordEls.formHeading.textContent = "Edit service record";
     recordEls.formSubtitle.textContent = "Update what was done, where and for how much.";
     recordEls.submit.textContent = "Save changes";
-    recordEls.serviceCategory.value = record.category || "other";
-    renderItemChips();
-    // The record's items string goes into the details field (chip selection
-    // isn't stored separately), so nothing is lost when editing.
     recordEls.serviceForm.date.value = record.date || "";
     recordEls.serviceForm.odometer.value = record.odometer || "";
     recordEls.serviceForm.workshop.value = record.workshop || "";
     recordEls.serviceForm.cost.value = record.cost || "";
-    recordEls.serviceForm.items.value = record.items || "";
-    recordEls.serviceForm.nextDate.value = record.nextDate || "";
-    recordEls.serviceForm.nextOdometer.value = record.nextOdometer || "";
+    recordEls.serviceForm.details.value = record.details || "";
+    chosen = record.items.map((item) => ({ ...item, auto: false, source: "" }));
   } else {
-    renderItemChips();
-    recordEls.serviceDate.valueAsDate = new Date();
+    recordEls.serviceDate.value = todayISO();
     // Show the last known reading as a starting point for the odometer.
     const lastOdo = latestOdometer(vehicle);
     if (lastOdo > 0) {
@@ -234,83 +332,12 @@ function initForm() {
       recordEls.serviceForm.odometer.focus();
     }
   }
-}
 
-// On new records, ticking an item auto-fills the next-service fields (only
-// the empty ones) so most logs never need the Suggest button. Edits and
-// manually-entered values are left alone; the button still overwrites.
-function maybeAutoSuggest() {
-  if (recordId) return;
-  const form = recordEls.serviceForm;
-  if (form.nextDate.value && form.nextOdometer.value) return;
-
-  const suggestion = suggestNextService({
-    categoryKey: recordEls.serviceCategory.value,
-    items: [...selectedItems],
-    date: form.date.value,
-    odometer: form.odometer.value || latestOdometer(getVehicle(vehicleId) || { records: [] })
-  });
-  if (!suggestion) return;
-
-  let filled = false;
-  if (suggestion.nextDate && !form.nextDate.value) {
-    form.nextDate.value = suggestion.nextDate;
-    filled = true;
-  }
-  if (suggestion.nextOdometer && !form.nextOdometer.value) {
-    form.nextOdometer.value = suggestion.nextOdometer;
-    filled = true;
-  }
-  if (filled) {
-    showSuggestNote(`Next service auto-filled. ${suggestion.note}`);
-  }
-}
-
-recordEls.serviceCategory.addEventListener("change", () => {
+  shownCategory = chosen.length ? chosen[0].category : getCategories()[0].key;
+  renderCategoryChips();
   renderItemChips();
-  dirty = true;
-});
-
-function showSuggestNote(message) {
-  recordEls.suggestNote.textContent = message;
-  recordEls.suggestNote.hidden = !message;
+  renderDueItems();
 }
-
-recordEls.suggestNext.addEventListener("click", () => {
-  const form = recordEls.serviceForm;
-  const extra = form.items.value.trim();
-  const items = [...selectedItems, ...(extra ? [extra] : [])];
-  const suggestion = suggestNextService({
-    categoryKey: recordEls.serviceCategory.value,
-    items,
-    date: form.date.value,
-    odometer: form.odometer.value
-  });
-
-  if (!suggestion) {
-    showSuggestNote("Pick a category or tick some items first.");
-    return;
-  }
-
-  const filled = [];
-  if (suggestion.nextDate) {
-    form.nextDate.value = suggestion.nextDate;
-    filled.push("date");
-  }
-  if (suggestion.nextOdometer) {
-    form.nextOdometer.value = suggestion.nextOdometer;
-    filled.push("odometer");
-  }
-
-  if (!filled.length) {
-    showSuggestNote("Enter the service date and odometer above first.");
-    return;
-  }
-
-  dirty = true;
-  const missing = filled.includes("date") ? "" : " (add a service date for the next-date too)";
-  showSuggestNote(`${suggestion.note}${missing}`);
-});
 
 recordEls.serviceForm.addEventListener("input", () => { dirty = true; });
 
@@ -322,31 +349,28 @@ recordEls.serviceForm.addEventListener("submit", async (event) => {
     return;
   }
 
+  addTypedItem(); // typed but not added yet: it was meant to count
+  if (!chosen.length) {
+    recordEls.itemsError.hidden = false;
+    recordEls.categoryChips.scrollIntoView({ block: "center", behavior: "smooth" });
+    return;
+  }
+
   const form = new FormData(recordEls.serviceForm);
-  const extra = form.get("items").trim();
-  const items = [...selectedItems, ...(extra ? [extra] : [])].join(", ");
-  const fields = {
-    category: form.get("category") || "other",
+  const existing = recordId ? vehicle.records.find((entry) => entry.id === recordId) : null;
+  const record = {
+    ...(existing || { id: makeId(), vehicleId, createdAt: new Date().toISOString() }),
     date: form.get("date"),
     odometer: Number(form.get("odometer")),
     workshop: form.get("workshop").trim(),
     cost: Number(form.get("cost") || 0),
-    items,
-    nextDate: form.get("nextDate"),
-    nextOdometer: form.get("nextOdometer") ? Number(form.get("nextOdometer")) : ""
+    details: form.get("details").trim(),
+    items: chosen.map(({ name, category, nextDate, nextOdometer, done }) => ({
+      name, category, nextDate, nextOdometer, done: Boolean(done)
+    }))
   };
 
-  const existing = recordId ? vehicle.records.find((entry) => entry.id === recordId) : null;
-  if (existing) {
-    Object.assign(existing, fields);
-  } else {
-    vehicle.records = [{ id: makeId(), ...fields, createdAt: new Date().toISOString() }, ...vehicle.records];
-  }
-  if (fields.odometer > Number(vehicle.odometer || 0)) {
-    vehicle.odometer = fields.odometer;
-  }
-
-  await withButtonBusy(recordEls.submit, "Saving…", () => persist());
+  await withButtonBusy(recordEls.submit, "Saving…", () => saveRecord(record));
   leave();
 });
 

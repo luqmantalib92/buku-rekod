@@ -38,7 +38,9 @@ straight on your vehicle and what's due.
 - **Theme**: Settings → Appearance picks System (follows `prefers-color-scheme`), Light or Dark. `js/theme.js` loads in every page's `<head>` so the choice applies before first paint; it's stored per device in `localStorage` key `theme:v1`.
 - Login on a separate page (`login.html`) via Firebase Authentication.
 - Data lives in `localStorage` and syncs to Firestore once configured.
-- **Cache-first loading**: when signed in, the last synced copy of each store is kept in `localStorage` (`<localKey>:cache`, tagged with the uid, cleared on sign out). View pages boot with `bootWithFallback(render, { cached: true })`, render that copy immediately, then render again once Firestore answers; forms wait for fresh data but fall back to the copy offline. A save made before the fresh data lands wins over it. Page navigations fall back to the cached HTML after 2.5 s on a slow network.
+- **Cache-first loading**: when signed in, the last synced copy of each store is kept in `localStorage` (`<localKey>:cache`, tagged with the uid, cleared on sign out). View pages boot with `bootWithFallback(render, { cached: true })`, render that copy immediately, then render again once Firestore answers; forms wait for fresh data but fall back to the copy offline. Page navigations fall back to the cached HTML after 2.5 s on a slow network.
+- **Offline saves (Vehicles)**: Firestore's on-device persistence queues saves while offline and sends them later, on whichever page is open; a banner shows while any are waiting. Movies still needs a connection to save.
+- **A reminder per item**: a record lists items, each with its own next date / odometer. The newest record containing an item (same name, same vehicle) decides that item's reminder.
 - **Backup & restore** (Settings): export every mini app's data to one JSON file and load it back. Restoring writes to whichever account is signed in, so it doubles as the way to move between devices or Firebase projects.
 
 ## Project structure
@@ -53,6 +55,10 @@ public/                  # everything served by Firebase Hosting (the web app)
     core.js              # app-agnostic: auth, boot, dialogs, shell, load/save plumbing
     shell.js             # topbar, app launcher, per-app bottom nav (APPS registry)
     garage.store.js      # Vehicles data module
+    garage.sync.js       # where vehicles live in Firestore: load, save, the move from the old document
+    garage.convert.js    # old format -> new format, and the per-item reminder rule (pure functions)
+    upgrade.js           # the one-time update page
+    backup-file.js       # builds the backup file (shared by backup.js and upgrade.js)
     watchlist.store.js   # Movies data module
     backup.js            # export/restore every registered store
     tmdb.js              # TMDb search adapter (the only file that knows TMDb)
@@ -70,6 +76,10 @@ firestore.indexes.json
 1. Add an entry to `APPS` in `js/shell.js` (name, icon, its pages, its bottom tabs).
 2. Write `<app>.store.js` ending in `defineStore({ label, localKey, docPath, ingest, serialize, reset })`.
 3. Include `core.js` then `<app>.store.js` then your page script, and add the new files to `SHELL` in `sw.js`.
+
+Scripts and styles are linked with `?v=3`, matching `SHELL`. Change that number
+(in every page and in `sw.js`) only when old and new files must never run
+together; ordinary releases don't need it.
 
 `core.js` drives whichever store the page registered, so nothing else needs to change.
 Registering also adds the mini app to `STORES`, so Backup & restore picks it up
@@ -97,16 +107,22 @@ poke at it.
 4. Enable Firestore Database.
 5. Deploy through CI, not by hand: see [Development and releases](#development-and-releases).
 
-Data is stored per user, one document per mini app:
+Data is stored per user:
 
 | Mini app | Firestore path | localStorage key |
 | --- | --- | --- |
-| Vehicles | `users/{uid}/garage/main` | `vehicle-service-log:v1` |
+| Vehicles | `users/{uid}/vehicles/{id}`, `users/{uid}/records/{id}`, and `users/{uid}/garage/v2` for settings | `vehicle-service-log:v1` |
 | Movies | `users/{uid}/watchlist/main` | `watchlist:v1` |
 
 `firestore.rules` scopes `users/{userId}/{document=**}` to its owner, so every
-mini app is covered by that one rule. Neither store is queried — both are
-fetched by path — so no Firestore indexes are needed.
+mini app is covered by that one rule. Nothing is filtered or sorted by
+Firestore, so no indexes are needed.
+
+Before 3.0.0 the whole garage was one document, `users/{uid}/garage/main`. The
+update page copies it to the new layout in one transaction and never changes
+it. If a device still on an older version saves there, Home offers to bring
+those entries in. `tools/migration/dry-run.js <backup.json> <report.html>`
+shows what the conversion does to a backup without touching Firebase.
 
 ## Development and releases
 

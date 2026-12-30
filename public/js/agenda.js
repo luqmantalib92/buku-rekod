@@ -91,10 +91,8 @@ function expiryMeta(entry) {
   return `${formatDate(entry.date)} · ${when}`;
 }
 
-// Name the work, not the category: "Engine oil, Oil filter +2". Records with
-// no items saved fall back to the category name.
+// Name the work, not the category: "Engine oil, Oil filter +2".
 function reminderTitle(reminder) {
-  if (!reminder.items.length) return reminder.label;
   const more = reminder.items.length > 2 ? ` +${reminder.items.length - 2}` : "";
   return reminder.items.slice(0, 2).join(", ") + more;
 }
@@ -111,7 +109,7 @@ function collectDue(vehicle) {
   return [
     ...vehicleReminders(vehicle).map((reminder) => ({
       title: reminderTitle(reminder),
-      category: reminder.items.length ? reminder.label : "",
+      category: reminder.label,
       status: reminder.status,
       meta: serviceMeta(reminder),
       days: reminder.days,
@@ -274,6 +272,50 @@ function buildVehicleCard(vehicle) {
   return card;
 }
 
+/* ---- Records saved by a device still on the old version ----
+   Asked once per visit to the app, after Home is on screen. */
+
+const OLD_SAVES_CHECKED = "buku-rekod:old-saves-checked";
+
+async function offerOldVersionSaves() {
+  if (!appState.useFirestore || !appState.synced || !navigator.onLine) return;
+  try {
+    if (sessionStorage.getItem(OLD_SAVES_CHECKED)) return;
+    sessionStorage.setItem(OLD_SAVES_CHECKED, "1");
+  } catch { return; }
+
+  const found = await findOldVersionSaves();
+  if (!found) return;
+  const count = (group) => group.vehicles.length + group.records.length;
+  const added = count(found.added);
+  const edited = count(found.edited);
+  if (!added && !edited && !found.conflicts) {
+    // At most a newer odometer reading, which needs no question.
+    await settleOldVersionSaves(found, true);
+    if (found.readings.length) {
+      await refreshData();
+      renderHome();
+    }
+    return;
+  }
+  const lines = [
+    added ? `${added} new` : "",
+    edited ? `${edited} changed` : "",
+    found.conflicts ? `${found.conflicts} changed on both devices (this version is kept)` : ""
+  ].filter(Boolean).join(", ");
+  const bringIn = await confirmDialog({
+    title: "Saved on an older version",
+    message: `Another device hasn't updated yet and saved entries there: ${lines}. Update that device by closing and reopening the app.`,
+    confirmLabel: added || edited ? "Bring them in" : "OK",
+    cancelLabel: added || edited ? "Leave them out" : "Close"
+  });
+  await settleOldVersionSaves(found, bringIn);
+  if (bringIn) {
+    await refreshData();
+    renderHome();
+  }
+}
+
 function renderHome() {
   const vehicle = selectedVehicle();
   homeEls.homeEmpty.hidden = Boolean(vehicle);
@@ -317,4 +359,5 @@ renderSkeletonCards(homeEls.vehicleSlot, 1);
 bootWithFallback(() => {
   renderHome();
   handleShortcutAction();
+  offerOldVersionSaves().catch(console.error);
 }, { cached: true });

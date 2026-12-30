@@ -3,6 +3,21 @@
 
 const CHANGELOG = [
   {
+    version: "3.0.0",
+    date: "2026-12-30",
+    notes: [
+      "Every item now has its own reminder. Changing the engine oil no longer hides a gear oil change that's due.",
+      "Logging an item again clears its old reminder, so finished work stops showing as overdue in the logbook.",
+      "One record can cover items from any category. Pick them all, then set when each one is next due.",
+      "Next dates are suggested from the gap you used last time on that vehicle.",
+      "Vehicle records now save without a connection and sync when you're back online.",
+      "Using two devices no longer lets one overwrite the other's vehicle records.",
+      "The first time you open this version, it asks you to download a backup, shows any reminders coming back, then moves your records. Your old data is kept.",
+      "Renaming an item in Categories can rename it in your records too.",
+      "Fixed: dates were a day behind before 8am."
+    ]
+  },
+  {
     version: "2.3.0",
     date: "2026-12-30",
     notes: [

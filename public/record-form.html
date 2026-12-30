@@ -8,13 +8,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
-    <link rel="stylesheet" href="./css/styles.css" />
+    <link rel="stylesheet" href="./css/styles.css?v=3" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
     <link rel="icon" href="./assets/icon-192.png" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#171c24" media="(prefers-color-scheme: dark)" />
-    <script src="./js/theme.js"></script>
+    <script src="./js/theme.js?v=3"></script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -69,28 +69,34 @@
           <div class="card-head">
             <span class="icon-tile icon-tile-sm"><i data-icon="wrench"></i></span>
             <div class="card-head-text">
-              <h2 class="card-title" id="itemsHeading">Category &amp; items</h2>
-              <p class="card-sub">What was done on this visit</p>
+              <h2 class="card-title" id="itemsHeading">What was done <span class="req" aria-hidden="true">*</span></h2>
+              <p class="card-sub">Tap everything done on this visit, from any category</p>
             </div>
             <span class="count-badge" id="itemCount" hidden></span>
           </div>
+          <div id="categoryChips" class="chips chips-scroll" role="radiogroup" aria-label="Show items from"></div>
+          <div id="serviceItemChips" class="chips" role="group" aria-label="Items" hidden></div>
+          <p id="chipsHint" class="field-hint" hidden>No preset items in this category. Type one below.</p>
           <div class="field">
-            <span class="field-label" id="categoryLabel">Service category <span class="req" aria-hidden="true">*</span></span>
-            <div id="categoryChips" class="chips chips-scroll" role="radiogroup" aria-labelledby="categoryLabel"></div>
-            <select id="serviceCategory" name="category" class="sr-only" tabindex="-1" aria-hidden="true" required>
-              <option value="" disabled selected>Choose a category</option>
-            </select>
-            <p id="categoryError" class="field-hint image-hint-error" hidden>Pick a category first.</p>
+            <label class="field-label" for="customItem">Something else</label>
+            <div class="add-item-row">
+              <input id="customItem" autocomplete="off" placeholder="Item name" list="itemSuggestions" />
+              <button type="button" id="addCustomItem" class="ghost-action">Add</button>
+            </div>
+            <datalist id="itemSuggestions"></datalist>
+            <p id="itemsError" class="field-hint image-hint-error" role="alert" hidden>Choose or add at least one item.</p>
           </div>
-          <div class="field">
-            <span class="field-label">Items serviced</span>
-            <div id="serviceItemChips" class="chips" role="group" aria-label="Items serviced" hidden></div>
-            <p id="chipsHint" class="field-hint">Pick a category to see common items.</p>
+        </section>
+
+        <section class="card field-grid" id="nextSection" aria-labelledby="nextHeading" hidden>
+          <div class="card-head">
+            <span class="icon-tile icon-tile-sm"><i data-icon="clock"></i></span>
+            <div class="card-head-text">
+              <h2 class="card-title" id="nextHeading">When it's next due</h2>
+              <p class="card-sub">Each item gets its own reminder. Tap one to change it.</p>
+            </div>
           </div>
-          <label>
-            Details / other items
-            <textarea id="serviceItems" name="items" rows="3" placeholder="Anything not covered by the chips above"></textarea>
-          </label>
+          <div id="dueItems" class="due-items"></div>
         </section>
 
         <section class="card field-grid" aria-labelledby="workshopHeading">
@@ -118,28 +124,10 @@
             </span>
             <span class="field-hint">Optional.</span>
           </label>
-        </section>
-
-        <section class="card field-grid" aria-labelledby="nextHeading">
-          <div class="card-head">
-            <span class="icon-tile icon-tile-sm"><i data-icon="clock"></i></span>
-            <div class="card-head-text">
-              <h2 class="card-title" id="nextHeading">Next service</h2>
-              <p class="card-sub">Optional — sets a reminder before it's due</p>
-            </div>
-          </div>
-          <button type="button" id="suggestNext" class="secondary-line" title="Estimate the next service from the items you picked"><i data-icon="sparkle"></i>Suggest next service</button>
-          <p id="suggestNote" class="field-hint" role="status" hidden></p>
-          <div class="field-row">
-            <label>
-              Target date
-              <input id="nextDate" name="nextDate" type="date" />
-            </label>
-            <label>
-              Target odometer
-              <input id="nextOdometer" name="nextOdometer" type="number" min="0" step="1" inputmode="numeric" placeholder="95000" />
-            </label>
-          </div>
+          <label>
+            Details
+            <textarea id="serviceDetails" name="details" rows="2" placeholder="Brand, size or anything else worth keeping"></textarea>
+          </label>
         </section>
 
         <div class="action-bar">
@@ -151,15 +139,47 @@
       </form>
     </main>
 
+    <template id="dueItemTemplate">
+      <details class="due-item">
+        <summary>
+          <span class="due-item-text">
+            <strong class="due-item-name"></strong>
+            <span class="due-item-when"></span>
+          </span>
+          <i data-icon="chevron-down"></i>
+        </summary>
+        <div class="due-item-body">
+          <p class="field-hint due-item-source"></p>
+          <div class="field-row">
+            <label>
+              Next date
+              <input type="date" class="due-item-date" />
+            </label>
+            <label>
+              Next odometer (km)
+              <input type="number" class="due-item-odometer" min="0" step="1" inputmode="numeric" />
+            </label>
+          </div>
+          <div class="due-item-actions">
+            <button type="button" class="inline-btn due-item-all">Use for all items</button>
+            <button type="button" class="inline-btn due-item-clear">No reminder</button>
+            <button type="button" class="inline-btn due-item-remove">Remove item</button>
+          </div>
+        </div>
+      </details>
+    </template>
+
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
-    <script src="./js/version.js"></script>
-    <script src="./js/shell.js"></script>
-    <script src="./js/firebase-config.js"></script>
-    <script src="./js/core.js"></script>
-    <script src="./js/garage.store.js"></script>
-    <script src="./js/record-form.js"></script>
-    <script src="./js/pull-refresh.js"></script>
+    <script src="./js/version.js?v=3"></script>
+    <script src="./js/shell.js?v=3"></script>
+    <script src="./js/firebase-config.js?v=3"></script>
+    <script src="./js/core.js?v=3"></script>
+    <script src="./js/garage.convert.js?v=3"></script>
+    <script src="./js/garage.sync.js?v=3"></script>
+    <script src="./js/garage.store.js?v=3"></script>
+    <script src="./js/record-form.js?v=3"></script>
+    <script src="./js/pull-refresh.js?v=3"></script>
   </body>
 </html>

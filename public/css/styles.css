@@ -1255,6 +1255,118 @@ input[type="checkbox"] {
   font-size: 13px;
 }
 
+/* Record form: add an item by name, and one expandable row per chosen item. */
+.add-item-row {
+  display: flex;
+  gap: 8px;
+}
+
+.add-item-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.due-items,
+#upgradeReviewList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.due-item + .due-item,
+.review-row + .review-row {
+  border-top: 1px solid var(--line);
+}
+
+.due-item summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  cursor: pointer;
+  list-style: none;
+  touch-action: manipulation;
+}
+
+.due-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.due-item summary svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  transition: transform var(--dur) var(--ease);
+}
+
+.due-item[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.due-item-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.due-item-name {
+  overflow-wrap: anywhere;
+}
+
+.due-item-when {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.due-item-body {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.due-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  cursor: pointer;
+}
+
+.review-row .list-row-sub {
+  white-space: normal;
+}
+
+.review-row input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  accent-color: var(--primary);
+}
+
+/* Under the topbar while saves wait for a connection. */
+.sync-banner {
+  padding: 10px 14px;
+  border: 1px solid var(--warn-edge);
+  border-radius: var(--radius);
+  background: var(--warn-fill);
+  color: var(--warn);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sync-banner.is-error {
+  border-color: var(--danger-edge);
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+
 /* Read-only item list on record cards. */
 .item-chips {
   display: flex;
@@ -2337,6 +2449,7 @@ input[type="checkbox"] {
 }
 
 .record-notes {
+  white-space: pre-line;
   color: var(--muted);
   font-size: 13px;
   line-height: 1.5;
