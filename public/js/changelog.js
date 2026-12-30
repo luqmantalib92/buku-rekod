@@ -3,6 +3,11 @@
 
 const CHANGELOG = [
   {
+    version: "3.4.1",
+    date: "2026-12-30",
+    notes: ["Records already serviced again are now grey and fainter, so the current ones are easier to spot."]
+  },
+  {
     version: "3.4.0",
     date: "2026-12-30",
     notes: [

@@ -2154,7 +2154,7 @@ input[type="checkbox"] {
 
 .record-card.is-overdue .timeline-dot { background: var(--danger-solid); box-shadow: 0 0 0 2px var(--danger-edge); }
 .record-card.is-due-soon .timeline-dot { background: var(--warn-solid); box-shadow: 0 0 0 2px var(--warn-edge); }
-.record-card.is-done .timeline-dot { background: var(--ok-solid); box-shadow: 0 0 0 2px var(--ok-edge); }
+.record-card.is-done .timeline-dot,
 .record-card.is-history .timeline-dot { background: var(--subtle); box-shadow: 0 0 0 2px var(--line); }
 
 .record-body {
@@ -2246,15 +2246,26 @@ input[type="checkbox"] {
   line-height: 1.5;
 }
 
-/* Work that's been done again since steps back. The small grey text goes full
-   ink first so it stays readable, and the parts fade rather than the card, so
-   an open menu doesn't. */
+/* Work that's been done again since steps back: a flat grey tile, no colour,
+   faint text. The small grey text goes full ink first so it stays readable,
+   and the parts fade rather than the card, so an open menu doesn't. */
+.record-card.is-done .record-body {
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
 .record-card.is-done :is(.record-when, .record-notes, .record-foot, .record-settled) {
   color: var(--ink);
 }
 
-.record-card.is-done :is(.timeline-dot, .record-title, .record-menu-btn, .record-when, .record-notes, .record-foot) {
-  opacity: 0.6;
+.record-card.is-done .record-settled {
+  background: none;
+  border-color: currentColor;
+}
+
+.record-card.is-done :is(.record-title, .record-menu-btn, .record-when, .record-notes, .record-foot) {
+  filter: grayscale(1);
+  opacity: 0.45;
 }
 
 .record-foot {
