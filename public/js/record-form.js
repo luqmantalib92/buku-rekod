@@ -1,6 +1,8 @@
 /* Service record create / edit page.
    - record-form.html?vehicle=<id>              → add a record to that vehicle
    - record-form.html?vehicle=<id>&record=<rid> → edit that record
+   - record-form.html?vehicle=<id>&from=<rid>   → add, filled in from that
+     record's due items (Mark serviced). Saving is what settles them.
    Always returns to the vehicle's logbook.
 
    `chosen` is the list of items done on this visit, each with its own next
@@ -35,6 +37,7 @@ const recordEls = {
 const params = new URLSearchParams(window.location.search);
 const vehicleId = params.get("vehicle");
 const recordId = params.get("record");
+const fromId = params.get("from");
 const returnHref = `./vehicle.html?id=${encodeURIComponent(vehicleId || "")}`;
 
 const { itemKey } = GarageConvert;
@@ -180,7 +183,7 @@ function suggestFor(item) {
 }
 
 function dueLabel(item) {
-  if (item.done) return "Serviced";
+  if (item.done) return "Reminder off";
   return dueTargets(item) || "No reminder";
 }
 
@@ -278,6 +281,23 @@ function renderRecentWorkshops() {
   }
 }
 
+// Mark serviced: the items still due on that record, at the latest reading.
+// The price is left out so an old one can't be saved by mistake.
+function fillFrom(vehicle, source) {
+  const pending = currentItems(vehicle, source).filter((item) => !item.done);
+  if (!pending.length) return;
+  const form = recordEls.serviceForm;
+  const odometer = latestOdometer(vehicle);
+  form.odometer.value = odometer || "";
+  if (odometer) recordEls.odometerHint.textContent = `Last recorded: ${formatKm(odometer)}. Change it if it's different now.`;
+  form.workshop.value = source.workshop || "";
+  chosen = pending.map(({ name, category }) => ({
+    name, category, nextDate: "", nextOdometer: "", done: false, auto: true, source: ""
+  }));
+  chosen.forEach(suggestFor);
+  recordEls.formSubtitle.textContent = `${pending.map((item) => item.name).join(", ")}: filled in from last time. Check it, then save.`;
+}
+
 function initForm() {
   const vehicle = getVehicle(vehicleId);
   if (!vehicle) {
@@ -322,10 +342,13 @@ function initForm() {
       recordEls.odometerHint.textContent = `Last recorded: ${formatKm(lastOdo)}`;
       recordEls.odometerHint.hidden = false;
     }
+    const source = fromId && vehicle.records.find((entry) => entry.id === fromId);
+    if (source) fillFrom(vehicle, source);
     // Date is prefilled to today, so start the cursor on the odometer.
     // Pointer devices only, to avoid popping the mobile keyboard on open.
     if (window.matchMedia("(pointer: fine)").matches) {
       recordEls.serviceForm.odometer.focus();
+      recordEls.serviceForm.odometer.select();
     }
   }
 
