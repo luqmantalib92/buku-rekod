@@ -436,6 +436,26 @@ function confirmDialog(options) {
 
 /* ---- Input dialog (a confirm dialog with one field) ---- */
 
+// iPhones draw the keyboard over the page without resizing it, which would
+// hide a dialog sitting at the bottom. While one is open, tell the CSS how
+// much of the screen the keyboard covers. Returns a function that stops it.
+function keepAboveKeyboard(backdrop) {
+  const view = window.visualViewport;
+  if (!view) return () => {};
+  const update = () => {
+    const covered = backdrop.clientHeight - view.height - view.offsetTop;
+    backdrop.style.setProperty("--keyboard", `${Math.max(0, Math.round(covered))}px`);
+  };
+  view.addEventListener("resize", update);
+  view.addEventListener("scroll", update);
+  update();
+  return () => {
+    view.removeEventListener("resize", update);
+    view.removeEventListener("scroll", update);
+    backdrop.style.removeProperty("--keyboard");
+  };
+}
+
 let promptEls = null;
 
 function ensurePromptModal() {
@@ -497,11 +517,13 @@ function promptDialog(options) {
 
   els.backdrop.hidden = false;
   document.body.style.overflow = "hidden";
+  const stopFollowing = keepAboveKeyboard(els.backdrop);
   els.input.focus();
   els.input.select();
 
   return new Promise((resolve) => {
     function cleanup(result) {
+      stopFollowing();
       els.backdrop.hidden = true;
       document.body.style.overflow = "";
       els.modal.removeEventListener("submit", onSubmit);
