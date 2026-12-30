@@ -152,7 +152,7 @@ const LAST_APP_KEY = "buku-rekod:last-app";
 
 // Pages that belong to the shell rather than to any one mini app. They sit
 // under the Settings tab and inherit the nav of the app you came from.
-const SHARED_SHELL_PAGES = ["settings.html", "changelog.html", "backup.html"];
+const SHARED_SHELL_PAGES = ["settings.html", "changelog.html", "backup.html", "upgrade.html"];
 
 // sessionStorage throws in some privacy modes — nav must never be fatal.
 function rememberApp(key) {

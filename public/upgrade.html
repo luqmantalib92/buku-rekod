@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>One-time update | Buku Rekod</title>
+    <link rel="preconnect" href="https://www.gstatic.com" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" />
+    <link rel="stylesheet" href="./css/styles.css?v=3" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+    <link rel="icon" href="./assets/icon-192.png" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171c24" media="(prefers-color-scheme: dark)" />
+    <script src="./js/theme.js?v=3"></script>
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Buku Rekod" />
+  </head>
+  <body>
+    <div id="appLoading" class="app-loading" role="status" aria-label="Loading">
+      <span class="app-loading-spinner"></span>
+    </div>
+    <main class="app-shell" id="appContent" hidden>
+      <section class="topbar" data-shell="back" data-title="Update" aria-label="Update"></section>
+
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">One-time update</h1>
+          <p class="page-sub" id="upgradeSub"></p>
+        </div>
+      </div>
+
+      <p id="upgradeStatus" class="status-line" role="status" aria-live="polite" hidden></p>
+      <button type="button" id="upgradeRetry" class="primary-action btn-block" hidden>Try again</button>
+
+      <div id="upgradeSteps" class="form-stack" hidden>
+        <section class="card field-grid" aria-labelledby="upgradeBackupHeading">
+          <div class="card-head">
+            <span class="icon-tile icon-tile-sm"><i data-icon="download"></i></span>
+            <div class="card-head-text">
+              <h2 class="card-title" id="upgradeBackupHeading">Save a backup first</h2>
+              <p class="card-sub">A copy of everything, in case you need it</p>
+            </div>
+          </div>
+          <button type="button" id="upgradeBackup" class="ghost-action">Download backup</button>
+          <p id="upgradeBackupStatus" class="field-hint" role="status" hidden></p>
+        </section>
+
+        <section class="card field-grid" id="upgradeReview" aria-labelledby="upgradeReviewHeading" hidden>
+          <div class="card-head">
+            <span class="icon-tile icon-tile-sm"><i data-icon="bell"></i></span>
+            <div class="card-head-text">
+              <h2 class="card-title" id="upgradeReviewHeading">Reminders coming back</h2>
+              <p class="card-sub">These were hidden behind newer work. Untick any you don't need.</p>
+            </div>
+          </div>
+          <div id="upgradeReviewList"></div>
+        </section>
+
+        <button type="button" id="upgradeRun" class="primary-action btn-block" disabled>Update now</button>
+      </div>
+
+      <section id="upgradeDone" class="card field-grid" hidden>
+        <div class="card-head">
+          <span class="icon-tile icon-tile-sm"><i data-icon="check-circle"></i></span>
+          <h2 class="card-title">Update finished</h2>
+        </div>
+        <p id="upgradeDoneText"></p>
+        <a class="primary-action" href="./index.html">Open Home</a>
+      </section>
+    </main>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+    <script src="./js/version.js?v=3"></script>
+    <script src="./js/shell.js?v=3"></script>
+    <script src="./js/firebase-config.js?v=3"></script>
+    <script src="./js/core.js?v=3"></script>
+    <!-- Every mini app's store module, so the backup covers all of them. -->
+    <script src="./js/garage.convert.js?v=3"></script>
+    <script src="./js/garage.sync.js?v=3"></script>
+    <script src="./js/garage.store.js?v=3"></script>
+    <script src="./js/tmdb.js?v=3"></script>
+    <script src="./js/watchlist.store.js?v=3"></script>
+    <script src="./js/backup-file.js?v=3"></script>
+    <script src="./js/upgrade.js?v=3"></script>
+  </body>
+</html>

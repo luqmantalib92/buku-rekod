@@ -15,7 +15,8 @@ const appState = {
   dataRef: null,
   useFirestore: false,
   localEdits: false,  // saved since boot — see persist()
-  synced: false       // fresh data has landed (false while showing the offline copy)
+  synced: false,      // fresh data has landed (false while showing the offline copy)
+  offlineReady: false // Firestore keeps its own copy + unsent saves on this device
 };
 
 function hasFirebaseConfig() {
@@ -35,6 +36,17 @@ function formatDate(value) {
 
 function makeId() {
   return crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+}
+
+// Today as YYYY-MM-DD in the phone's own timezone. toISOString() is UTC, which
+// is still yesterday in Malaysia until 8am.
+function todayISO() {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("-");
 }
 
 // Whole days from today to a YYYY-MM-DD date (negative = past).
@@ -58,6 +70,14 @@ function daysUntil(dateStr) {
      ingest    (data) => void          hydrate in-memory state from a snapshot
      serialize () => object            the object to write back
      reset     () => void              clear in-memory state (signed out / no data)
+
+   A store kept as one document needs nothing else. One that spreads over
+   several documents (the garage) also supplies:
+
+     remote    { load, save(ops), readRaw, replace(data) }   Firestore access;
+               its saves queue on the device while offline
+     isCurrent (data) => boolean       is a cached copy in today's format?
+     beforeLocalSave () => void        local mode only, just before a save
 
    Every registered store is also kept in STORES. Backup & restore includes
    *all* of them, so a page that pulls in several store modules (backup.html)
@@ -95,6 +115,7 @@ function storeDocRef(store) {
 // Raw stored data for one mini app, or null when it has never been saved.
 async function readStoreData(store) {
   if (appState.useFirestore && appState.user) {
+    if (store.remote) return store.remote.readRaw();
     const ref = storeDocRef(store);
     if (!ref) return null;
     const snapshot = await ref.get();
@@ -119,6 +140,10 @@ async function readStoreData(store) {
 // uid) work without any re-keying.
 async function writeStoreData(store, data) {
   if (appState.useFirestore && appState.user) {
+    if (store.remote) {
+      writeCache(store, await store.remote.replace(data));
+      return;
+    }
     const ref = storeDocRef(store);
     if (!ref) throw new Error("Not signed in.");
     await ref.set({ ...data, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
@@ -144,6 +169,7 @@ function loadLocal() {
 
 function saveLocal() {
   const store = requireStore();
+  if (store.beforeLocalSave) store.beforeLocalSave();
   localStorage.setItem(store.localKey, JSON.stringify(store.serialize()));
 }
 
@@ -176,7 +202,8 @@ function writeCache(store, data) {
 function readCache(store) {
   try {
     const cached = JSON.parse(localStorage.getItem(cacheKey(store)) || "null");
-    return cached && cached.uid && cached.data ? cached : null;
+    if (!cached || !cached.uid || !cached.data) return null;
+    return !store.isCurrent || store.isCurrent(cached.data) ? cached : null;
   } catch {
     return null;
   }
@@ -200,12 +227,88 @@ const synced = new Promise((resolve) => {
   };
 });
 
+async function fetchStore(store) {
+  if (store.remote) return store.remote.load();
+  const snapshot = await appState.dataRef.get();
+  return snapshot.exists ? snapshot.data() : {};
+}
+
 async function loadRemoteData() {
   if (!appState.dataRef) return;
-  const snapshot = await appState.dataRef.get();
   const store = requireStore();
-  store.ingest(snapshot.exists ? snapshot.data() : {});
+  store.ingest(await fetchStore(store));
   writeCache(store, store.serialize());
+}
+
+/* ---- Offline reads and saves (stores with `remote`) ---- */
+
+const READ_TIMEOUT_MS = 4000;
+
+// Run read(options) against the server, falling back to this device's copy
+// when offline or when the server is slow to answer.
+async function readThrough(read) {
+  if (!navigator.onLine) return read({ source: "cache" });
+  const server = read({});
+  server.catch(() => {});
+  const slow = new Promise((resolve) => setTimeout(resolve, READ_TIMEOUT_MS, null));
+  return (await Promise.race([server, slow]))
+    || read({ source: "cache" }).catch(() => server);
+}
+
+// Resolve once a write is safely stored on this device, without waiting for
+// the server. Firestore runs its work in order, so a cache read issued after
+// the write only returns when the write is on disk; it is then sent in the
+// background, on this page or the next. Without on-device storage, wait for
+// the server as before.
+async function settleWrite(sent, anyRef) {
+  if (!appState.offlineReady) {
+    await sent;
+    return;
+  }
+  sent.catch((error) => {
+    console.error(error);
+    showSyncBanner("Your last change couldn't be saved. Reload the page and try again.", true);
+  });
+  await Promise.race([sent.catch(() => {}), anyRef.get({ source: "cache" }).catch(() => {})]);
+  watchUnsent();
+}
+
+let syncBanner = null;
+
+function showSyncBanner(message, isError) {
+  if (!syncBanner) {
+    syncBanner = document.createElement("p");
+    syncBanner.className = "sync-banner";
+    syncBanner.setAttribute("role", "status");
+    const topbar = document.querySelector(".topbar");
+    if (!topbar) return;
+    topbar.after(syncBanner);
+  }
+  syncBanner.textContent = message;
+  syncBanner.classList.toggle("is-error", Boolean(isError));
+  syncBanner.hidden = false;
+}
+
+// Say so while saves are waiting to be sent.
+function watchUnsent() {
+  if (!appState.offlineReady) return;
+  let sent = false;
+  setTimeout(() => {
+    if (!sent) showSyncBanner("Saved on this device. It will sync when you're back online.");
+  }, 1500);
+  appState.db.waitForPendingWrites().then(() => {
+    sent = true;
+    if (syncBanner && !syncBanner.classList.contains("is-error")) syncBanner.hidden = true;
+  }).catch(() => {});
+}
+
+// True when everything on this device has reached the server.
+function allSent(waitMs) {
+  if (!appState.offlineReady) return Promise.resolve(true);
+  return Promise.race([
+    appState.db.waitForPendingWrites().then(() => true, () => false),
+    new Promise((resolve) => setTimeout(resolve, waitMs, false))
+  ]);
 }
 
 // Re-pull the latest data (used by pull-to-refresh). The caller re-renders.
@@ -217,13 +320,18 @@ async function refreshData() {
   }
 }
 
-async function persist() {
+// `ops` lists the documents that changed, for stores with `remote`; the
+// others ignore it and save their one document whole.
+async function persist(ops) {
   // A change made on top of cached data wins over the fetch still in flight
   // (initStore won't ingest over it) — same last-write-wins as any save.
   appState.localEdits = true;
-  if (appState.useFirestore && !appState.dataRef) await synced;
-  if (appState.useFirestore && appState.dataRef) {
-    const store = requireStore();
+  const store = requireStore();
+  if (appState.useFirestore && (!appState.dataRef || (store.remote && !appState.synced))) await synced;
+  if (appState.useFirestore && store.remote) {
+    await store.remote.save(ops);
+    writeCache(store, store.serialize());
+  } else if (appState.useFirestore && appState.dataRef) {
     const data = store.serialize();
     await appState.dataRef.set({
       ...data,
@@ -420,15 +528,22 @@ function promptDialog(options) {
 /* ---- Account ---- */
 
 async function signOut() {
+  const safe = await allSent(2000);
   const ok = await confirmDialog({
     title: "Sign out?",
-    message: "You'll need to sign in again to view your logs.",
+    message: safe
+      ? "You'll need to sign in again to view your logs."
+      : "Some changes haven't synced yet. Signing out now will lose them. Connect to the internet first to keep them.",
     confirmLabel: "Sign out",
     danger: true
   });
   if (!ok) return;
   if (appState.auth) await appState.auth.signOut();
   clearCaches();
+  if (appState.offlineReady) {
+    // Remove Firestore's copy too. Fails if another tab has it open.
+    await appState.db.terminate().then(() => appState.db.clearPersistence()).catch(console.error);
+  }
   window.location.replace("./login.html");
 }
 
@@ -561,6 +676,25 @@ function renderSkeletonCards(container, count = 3) {
 
 /* ---- Boot ---- */
 
+// Pages are separate documents but the SDK is shared — initialize once.
+function startFirebase() {
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  appState.auth = firebase.auth();
+  appState.db = firebase.firestore();
+  appState.useFirestore = true;
+}
+
+// Must finish before anything else touches Firestore. Private browsing and
+// blocked storage refuse it; saves then wait for the server instead.
+async function enableOfflineSaves() {
+  try {
+    await appState.db.enablePersistence({ synchronizeTabs: true });
+    appState.offlineReady = true;
+  } catch (error) {
+    console.warn("Offline saving is off:", error.code);
+  }
+}
+
 /**
  * Boot the active store, then call onReady() once its data is available.
  * Redirects to the login page when Firebase is configured but no user is
@@ -581,11 +715,7 @@ async function initStore(onReady, options = {}) {
     return;
   }
 
-  // Pages are separate documents but the SDK is shared — initialize once.
-  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-  appState.auth = firebase.auth();
-  appState.db = firebase.firestore();
-  appState.useFirestore = true;
+  startFirebase();
 
   const cached = readCache(store);
   let shownCached = false;
@@ -595,6 +725,8 @@ async function initStore(onReady, options = {}) {
     shownCached = true;
     onReady();
   }
+
+  if (STORES.some((entry) => entry.remote)) await enableOfflineSaves();
 
   appState.auth.onAuthStateChanged(async (user) => {
     appState.user = user;
@@ -621,12 +753,18 @@ async function initStore(onReady, options = {}) {
     // can never leave the loading spinner stuck. Data renders when it lands.
     revealShell(true, user.email || "Signed in");
     try {
-      const snapshot = await appState.dataRef.get();
+      const data = await fetchStore(store);
       if (!appState.localEdits) {
-        store.ingest(snapshot.exists ? snapshot.data() : {});
+        store.ingest(data);
         writeCache(store, store.serialize());
       }
+      watchUnsent();
     } catch (error) {
+      // Without data we can trust, showing an empty app would look like loss.
+      if (store.remote && (error.code === "needs-upgrade" || !cacheIsMine)) {
+        window.location.replace("./upgrade.html");
+        return;
+      }
       console.error(error);
       // Offline: carry on with the last copy this device saw.
       if (cacheIsMine && !shownCached && !appState.localEdits) store.ingest(cached.data);

@@ -3,7 +3,13 @@
 
    Auth, boot, persistence plumbing and the shared dialogs live in core.js;
    this file only describes the garage's own data and rules, then registers
-   itself with defineStore() at the bottom. Requires core.js first. */
+   itself with defineStore() at the bottom. Where it is stored is garage.sync.js.
+   Requires core.js, garage.convert.js and garage.sync.js first.
+
+   In memory each vehicle carries its own records[]. A record is one visit:
+     { id, vehicleId, date, odometer, workshop, cost, details, notes, createdAt,
+       items: [{ name, category, nextDate, nextOdometer, done }] }
+   Each item has its own reminder; logging the same item again replaces it. */
 
 const GARAGE_LOCAL_KEY = "vehicle-service-log:v1";
 
@@ -35,6 +41,14 @@ function renderKmMetric(el, value) {
   el.append(number.toLocaleString("en-MY"), unit);
 }
 
+// "31 Jan 2027 or 40,000 km", or "" when nothing is set.
+function dueTargets(item) {
+  return [
+    item.nextDate ? formatDate(item.nextDate) : "",
+    item.nextOdometer ? formatKm(item.nextOdometer) : ""
+  ].filter(Boolean).join(" or ");
+}
+
 function formatMoney(value) {
   const number = Number(value || 0);
   return new Intl.NumberFormat("en-MY", {
@@ -48,6 +62,7 @@ function formatMoney(value) {
 function normalizeVehicle(vehicle) {
   const source = vehicle || {};
   return {
+    ...source,
     id: source.id || makeId(),
     name: source.name || "",
     plate: source.plate || "",
@@ -135,22 +150,104 @@ function fileToResizedDataUrl(file) {
   });
 }
 
-// Accepts new format ({vehicles: []}) and the old single-vehicle format
-// ({vehicle, records}), migrating the latter into a one-vehicle garage.
+// Accepts the current format and, through the converter, both older ones.
 function ingestGarage(data) {
-  const source = data || {};
-  if (Array.isArray(source.vehicles)) {
-    state.vehicles = source.vehicles.map(normalizeVehicle);
-  } else if (source.vehicle || Array.isArray(source.records)) {
-    state.vehicles = [normalizeVehicle({
-      ...(source.vehicle || { name: "My vehicle" }),
-      records: source.records || []
-    })];
-  } else {
-    state.vehicles = [];
+  const garage = toCurrentGarage(data || {});
+  state.vehicles = garage.vehicles.map((vehicle) => normalizeVehicle({
+    ...vehicle,
+    records: garage.records.filter((record) => record.vehicleId === vehicle.id)
+  }));
+  state.settings = normalizeSettings(garage.main.settings);
+  state.categories = normalizeCategories(garage.main.categories);
+}
+
+// A vehicle's own document: everything but its records.
+function vehicleDoc(vehicle) {
+  const { records, ...details } = vehicle;
+  return details;
+}
+
+function serializeGarage() {
+  return {
+    schema: GARAGE_SCHEMA,
+    main: { settings: state.settings, categories: state.categories },
+    vehicles: state.vehicles.map(vehicleDoc),
+    records: state.vehicles.flatMap((vehicle) => vehicle.records)
+  };
+}
+
+/* ---- Saves: change the state, then send only what changed ---- */
+
+// `editedAt` tells an entry the user has touched since the move from one that
+// is still as migrated (see findOldVersionSaves).
+function stamp() {
+  return new Date().toISOString();
+}
+
+// Replace a vehicle's details, or add the vehicle.
+async function saveVehicle(vehicle) {
+  vehicle.editedAt = stamp();
+  if (!getVehicle(vehicle.id)) state.vehicles.push(vehicle);
+  await persist([{ set: ["vehicles", vehicle.id], data: vehicleDoc(vehicle) }]);
+}
+
+async function updateVehicle(id, fields) {
+  const change = { ...fields, editedAt: stamp() };
+  Object.assign(getVehicle(id), change);
+  await persist([{ update: ["vehicles", id], data: change }]);
+}
+
+async function deleteVehicle(id) {
+  const vehicle = getVehicle(id);
+  state.vehicles = state.vehicles.filter((entry) => entry.id !== id);
+  await persist([
+    { delete: ["vehicles", id] },
+    ...vehicle.records.map((record) => ({ delete: ["records", record.id] }))
+  ]);
+}
+
+// Add or replace a record. A reading above the vehicle's last one moves its
+// odometer along too.
+async function saveRecord(record) {
+  const vehicle = getVehicle(record.vehicleId);
+  const saved = { ...record, editedAt: stamp() };
+  const ops = [{ set: ["records", record.id], data: saved }];
+  if (Number(saved.odometer) > latestOdometer(vehicle)) {
+    const reading = { odometer: Number(saved.odometer), odometerDate: saved.date, editedAt: saved.editedAt };
+    Object.assign(vehicle, reading);
+    ops.push({ update: ["vehicles", vehicle.id], data: reading });
   }
-  state.settings = normalizeSettings(source.settings);
-  state.categories = normalizeCategories(source.categories);
+  vehicle.records = [saved, ...vehicle.records.filter((entry) => entry.id !== saved.id)];
+  await persist(ops);
+}
+
+async function deleteRecord(vehicleId, recordId) {
+  const vehicle = getVehicle(vehicleId);
+  vehicle.records = vehicle.records.filter((record) => record.id !== recordId);
+  await persist([{ delete: ["records", recordId] }]);
+}
+
+async function saveGarageSettings(settings) {
+  state.settings = settings;
+  await persist([{ main: { settings } }]);
+}
+
+// `renames` maps an old item's key to its new name; records follow, so a
+// renamed item keeps clearing its own reminder.
+async function saveCategories(categories, renames = new Map()) {
+  state.categories = categories;
+  const ops = [{ main: { categories } }];
+  for (const record of recordsWithItems(renames)) {
+    record.items = record.items.map((item) => ({ ...item, name: renames.get(GarageConvert.itemKey(item.name)) || item.name }));
+    record.editedAt = stamp();
+    ops.push({ set: ["records", record.id], data: record });
+  }
+  await persist(ops);
+}
+
+function recordsWithItems(keys) {
+  return state.vehicles.flatMap((vehicle) => vehicle.records)
+    .filter((record) => record.items.some((item) => keys.has(GarageConvert.itemKey(item.name))));
 }
 
 function getVehicle(id) {
@@ -260,13 +357,19 @@ const SERVICE_INTERVALS = {
   "new tyres": { months: 36, km: 40000 }
 };
 
-// Fallback interval per default category, used when no item matched above.
-const CATEGORY_INTERVALS = {
-  "engine-oil": { months: 6, km: 10000 },
-  "brakes-fluids": { months: 24, km: 40000 },
-  "electrical-wear": { months: 36, km: 40000 },
-  "tyres-alignment": { months: 12, km: 20000 }
-};
+// The same work under the names used in customised lists.
+Object.assign(SERVICE_INTERVALS, {
+  "cabin filter": SERVICE_INTERVALS["cabin/aircond filter"],
+  "atf oil": SERVICE_INTERVALS["atf/gearbox oil"],
+  "spark plug": SERVICE_INTERVALS["spark plugs"],
+  "wiper": SERVICE_INTERVALS["wipers"],
+  "rotation": SERVICE_INTERVALS["tyre rotation"],
+  "alignment": SERVICE_INTERVALS["alignment & balancing"],
+  "balancing": SERVICE_INTERVALS["alignment & balancing"],
+  "front tyre": SERVICE_INTERVALS["new front tyre"],
+  "back tyre": SERVICE_INTERVALS["new back tyre"],
+  "tyres": SERVICE_INTERVALS["new tyres"]
+});
 
 // Add whole months to a YYYY-MM-DD string, clamping day overflow (e.g. Jan 31
 // + 1 month → Feb 28/29). Returns "" if the input is empty/invalid.
@@ -283,34 +386,66 @@ function addMonthsToDate(dateStr, months) {
   return `${y}-${m}-${dd}`;
 }
 
-// Suggest the next service date + odometer from what's being logged. Picks the
-// soonest interval among matched items (whichever part is due first wins).
-// Returns { nextDate, nextOdometer, note } or null if nothing matched.
-function suggestNextService({ categoryKey, items, date, odometer }) {
-  const candidates = [];
-  for (const item of items || []) {
-    const key = String(item).trim().toLowerCase();
-    if (SERVICE_INTERVALS[key]) candidates.push({ label: item, ...SERVICE_INTERVALS[key] });
+function daysBetween(from, to) {
+  return Math.round((new Date(`${to}T00:00:00`) - new Date(`${from}T00:00:00`)) / 86400000);
+}
+
+function addDaysToDate(dateStr, days) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  d.setDate(d.getDate() + days);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+
+// `to` as "n whole months after `from`", or null when it isn't.
+function wholeMonths(from, to) {
+  const months = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+  return months > 0 && addMonthsToDate(from, months) === to ? months : null;
+}
+
+// When is this item next due? The gap used last time on this vehicle wins (a
+// scooter's oil isn't a car's), then the general interval for the item.
+// Returns { nextDate, nextOdometer, source } with "" for anything unknown;
+// source is "history" | "typical" | "".
+function suggestItemNext(vehicle, { name, date, odometer, exceptRecord }) {
+  const key = GarageConvert.itemKey(name);
+  const odo = Number(odometer) || 0;
+  const previous = [...vehicle.records].sort(GarageConvert.newestFirst)
+    .filter((record) => record.id !== exceptRecord)
+    .map((record) => ({ record, item: record.items.find((item) => GarageConvert.itemKey(item.name) === key) }))
+    .find(({ item }) => item && (item.nextDate || item.nextOdometer));
+
+  if (previous) {
+    const { record, item } = previous;
+    let nextDate = "";
+    if (date && record.date && item.nextDate > record.date) {
+      const months = wholeMonths(record.date, item.nextDate);
+      nextDate = months ? addMonthsToDate(date, months) : addDaysToDate(date, daysBetween(record.date, item.nextDate));
+    }
+    const km = Number(item.nextOdometer) - Number(record.odometer);
+    const nextOdometer = odo && Number(record.odometer) && km > 0 ? odo + km : "";
+    if (nextDate || nextOdometer) return { nextDate, nextOdometer, source: "history" };
   }
-  if (!candidates.length && CATEGORY_INTERVALS[categoryKey]) {
-    candidates.push({ label: categoryLabel(categoryKey), ...CATEGORY_INTERVALS[categoryKey] });
+
+  const typical = SERVICE_INTERVALS[key];
+  if (!typical) return { nextDate: "", nextOdometer: "", source: "" };
+  return {
+    nextDate: typical.months ? addMonthsToDate(date, typical.months) : "",
+    nextOdometer: typical.km && odo ? odo + typical.km : "",
+    source: "typical"
+  };
+}
+
+// Every item name in use, for suggesting while typing.
+function getItemNames() {
+  const names = new Map();
+  for (const name of [
+    ...getCategories().flatMap((category) => category.items),
+    ...state.vehicles.flatMap((v) => v.records).flatMap((r) => r.items).map((item) => item.name)
+  ]) {
+    const key = GarageConvert.itemKey(name);
+    if (!names.has(key)) names.set(key, name);
   }
-  if (!candidates.length) return null;
-
-  const byMonths = candidates.filter((c) => c.months > 0).sort((a, b) => a.months - b.months)[0];
-  const byKm = candidates.filter((c) => c.km > 0).sort((a, b) => a.km - b.km)[0];
-
-  const nextDate = byMonths && date ? addMonthsToDate(date, byMonths.months) : "";
-  const odo = Number(odometer);
-  const nextOdometer = byKm && Number.isFinite(odo) && odo > 0 ? odo + byKm.km : "";
-
-  const bits = [];
-  if (byMonths) bits.push(`~${byMonths.months} months`);
-  if (byKm) bits.push(`${byKm.km.toLocaleString()} km`);
-  const driver = (byMonths || byKm).label.toLowerCase();
-  const note = `Based on ${driver}: about every ${bits.join(" / ")}. Adjust if your car differs.`;
-
-  return { nextDate, nextOdometer, note };
+  return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
 
 /* ---- Reminders (in-app) ---- */
@@ -322,27 +457,27 @@ const KM_DUE_SOON = 1000;
 
 const STATUS_RANK = { ok: 0, upcoming: 0, "due-soon": 1, overdue: 2 };
 
-// Next-service status for a single record, by date and/or odometer: null when
+// Next-service status for one item, by date and/or odometer: null when
 // there's nothing to track or it's been marked serviced. Otherwise
 // { days, kmLeft, status, by } — status is "overdue" | "due-soon" | "upcoming"
 // (the worse of the two signals) and `by` says which signal drove it.
-function recordNextStatus(record, currentOdometer) {
-  if (!record || record.nextDone) return null;
+function itemNextStatus(item, currentOdometer) {
+  if (!item || item.done) return null;
 
   let days = null;
   let dateStatus = null;
-  if (record.nextDate) {
-    days = daysUntil(record.nextDate);
+  if (item.nextDate) {
+    days = daysUntil(item.nextDate);
     if (days !== null) {
       if (days < 0) dateStatus = "overdue";
-      else if (days <= leadDaysFor(record.category || "other")) dateStatus = "due-soon";
+      else if (days <= leadDaysFor(item.category || "other")) dateStatus = "due-soon";
       else dateStatus = "upcoming";
     }
   }
 
   let kmLeft = null;
   let kmStatus = null;
-  const nextOdo = Number(record.nextOdometer);
+  const nextOdo = Number(item.nextOdometer);
   const currentOdo = Number(currentOdometer);
   if (Number.isFinite(nextOdo) && nextOdo > 0 && Number.isFinite(currentOdo) && currentOdo > 0) {
     kmLeft = nextOdo - currentOdo;
@@ -361,43 +496,45 @@ function recordNextStatus(record, currentOdometer) {
   return { days, kmLeft, status, by };
 }
 
-// Items are saved as one comma-joined string (chips + free text).
-function splitItems(text) {
-  return String(text || "").split(",").map((item) => item.trim()).filter(Boolean);
-}
-
-// One reminder per category, based on the most recent record in that category
-// with a next-service date or odometer. Overdue first, then soonest.
+// What a vehicle needs next, one entry per item, except that items from the
+// same visit due at the same time share an entry. Overdue first, then soonest.
 function vehicleReminders(vehicle) {
   const currentOdo = latestOdometer(vehicle);
-  const latestByCategory = new Map();
-  for (const record of vehicle.records) {
-    if (record.nextDone || (!record.nextDate && !record.nextOdometer)) continue;
-    const key = record.category || "other";
-    const existing = latestByCategory.get(key);
-    if (!existing || (record.date || "") > (existing.date || "")) {
-      latestByCategory.set(key, record);
-    }
-  }
-
-  const reminders = [];
-  for (const [key, record] of latestByCategory) {
-    const next = recordNextStatus(record, currentOdo);
+  const groups = new Map();
+  for (const item of GarageConvert.itemReminders(vehicle.records, vehicle.id)) {
+    const next = itemNextStatus(item, currentOdo);
     if (!next) continue;
-    reminders.push({
-      category: key,
-      label: categoryLabel(key),
-      items: splitItems(record.items),
-      nextDate: record.nextDate,
-      nextOdometer: record.nextOdometer,
-      days: next.days,
-      kmLeft: next.kmLeft,
-      status: next.status === "upcoming" ? "ok" : next.status
-    });
+    const key = [item.recordId, item.nextDate, item.nextOdometer].join("|");
+    const status = next.status === "upcoming" ? "ok" : next.status;
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, {
+        category: item.category,
+        categories: [item.category],
+        items: [item.name],
+        nextDate: item.nextDate,
+        nextOdometer: item.nextOdometer,
+        days: next.days,
+        kmLeft: next.kmLeft,
+        status
+      });
+      continue;
+    }
+    group.items.push(item.name);
+    if (!group.categories.includes(item.category)) group.categories.push(item.category);
+    // Lead times differ per category: the most urgent one speaks for the row.
+    if (STATUS_RANK[status] > STATUS_RANK[group.status]) group.status = status;
   }
+  return [...groups.values()]
+    .map((group) => ({ ...group, label: group.categories.map(categoryLabel).join(", ") }))
+    .sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || (a.days ?? 9999) - (b.days ?? 9999));
+}
 
-  reminders.sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || (a.days ?? 9999) - (b.days ?? 9999));
-  return reminders;
+// The items on this record that still decide a reminder: not logged again
+// since, and with something due.
+function currentItems(vehicle, record) {
+  return [...GarageConvert.latestItems(vehicle.records, vehicle.id).values()]
+    .filter((item) => item.recordId === record.id && (item.nextDate || item.nextOdometer));
 }
 
 /* ---- Vehicle-level expiries (road tax & insurance) ---- */
@@ -444,9 +581,9 @@ async function promptOdometerUpdate(vehicleId) {
 
   const number = Number(value);
   if (!Number.isFinite(number) || number < 0) return false;
-  vehicle.odometer = number;
-  vehicle.odometerDate = new Date().toISOString().slice(0, 10);
-  await persist();
+  // Fresh data may have replaced the list while the dialog was open.
+  if (!getVehicle(vehicleId)) return false;
+  await updateVehicle(vehicleId, { odometer: number, odometerDate: todayISO() });
   return true;
 }
 
@@ -470,11 +607,23 @@ defineStore({
   localKey: GARAGE_LOCAL_KEY,
   docPath: (uid) => ["users", uid, "garage", "main"],
   ingest: ingestGarage,
-  serialize: () => ({
-    vehicles: state.vehicles,
-    settings: state.settings,
-    categories: state.categories
-  }),
+  serialize: serializeGarage,
+  isCurrent: (data) => data.schema === GARAGE_SCHEMA,
+  remote: {
+    load: loadGarage,
+    save: saveGarage,
+    readRaw: readGarageRaw,
+    replace: async (data) => {
+      const garage = toCurrentGarage(data);
+      await replaceGarage(garage);
+      return garage;
+    }
+  },
+  // Local mode upgrades in place on the first save, keeping the old copy.
+  beforeLocalSave: () => {
+    const old = localStorage.getItem(GARAGE_LOCAL_KEY);
+    if (old && JSON.parse(old).schema !== GARAGE_SCHEMA) localStorage.setItem(`${GARAGE_LOCAL_KEY}:before-v3`, old);
+  },
   reset: () => {
     state.vehicles = [];
     state.settings = { leadDays: {} };

@@ -1,5 +1,5 @@
 /* Vehicle page: one vehicle's service logbook — a summary card (photo,
-   odometer, road tax / insurance), a rail of per-category reminders, and the
+   odometer, road tax / insurance), a rail of reminders, and the
    service records as a timeline, newest first. Adding/editing a record
    happens on record-form.html; editing the vehicle itself happens on
    vehicle-form.html. */
@@ -148,7 +148,7 @@ function buildReminderCard(reminder, currentOdometer) {
   pill.classList.add(`pill-${reminder.status}`);
   pill.textContent = info.label;
 
-  card.querySelector(".reminder-card-label").textContent = reminder.label;
+  card.querySelector(".reminder-card-label").textContent = reminder.items.join(", ");
 
   // Headline target: the km reading when tracked by odometer, else the date.
   const hasKm = reminder.kmLeft !== null && reminder.kmLeft !== undefined;
@@ -167,8 +167,10 @@ function buildReminderCard(reminder, currentOdometer) {
   const overdue = reminder.status === "overdue";
   footLabel.textContent = overdue ? "Over by" : "Remaining";
   const parts = [];
-  if (hasKm) parts.push(`${Math.abs(reminder.kmLeft).toLocaleString("en-MY")} km`);
-  if (reminder.days !== null && reminder.days !== undefined) parts.push(`${Math.abs(reminder.days)} d`);
+  // "Over by" lists only what is over: a service can be past its km but not
+  // yet its date.
+  if (hasKm && (!overdue || reminder.kmLeft < 0)) parts.push(`${Math.abs(reminder.kmLeft).toLocaleString("en-MY")} km`);
+  if (reminder.days !== null && (!overdue || reminder.days < 0)) parts.push(`${Math.abs(reminder.days)} d`);
   footValue.textContent = parts.join(" · ") || "-";
   return card;
 }
@@ -203,7 +205,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeAllRecordMenus();
 });
 
-function buildRecordCard(record, currentOdometer) {
+function buildRecordCard(vehicle, record, currentOdometer) {
   const item = vehicleEls.recordTemplate.content.firstElementChild.cloneNode(true);
   item.querySelector(".record-date").textContent = formatDate(record.date);
   const odo = item.querySelector(".record-odo");
@@ -211,12 +213,10 @@ function buildRecordCard(record, currentOdometer) {
   odo.hidden = !record.odometer;
   item.querySelector(".record-cost").textContent = Number(record.cost) ? formatMoney(record.cost) : "";
   item.querySelector(".record-workshop-name").textContent = record.workshop || "No workshop saved";
-  item.querySelector(".record-category").textContent = categoryLabel(record.category);
+  item.querySelector(".record-category").textContent = [...new Set(record.items.map((entry) => categoryLabel(entry.category)))].join(", ");
 
   const itemsEl = item.querySelector(".record-items");
-  const items = splitItems(record.items);
-  itemsEl.hidden = !items.length;
-  for (const text of items) {
+  for (const { name: text } of record.items) {
     const chip = document.createElement("span");
     chip.className = "item-chip";
     chip.textContent = text;
@@ -224,43 +224,41 @@ function buildRecordCard(record, currentOdometer) {
   }
 
   const notesEl = item.querySelector(".record-notes");
-  notesEl.textContent = record.notes || "";
-  notesEl.hidden = !record.notes;
+  notesEl.textContent = [record.details, record.notes].filter(Boolean).join("\n");
+  notesEl.hidden = !notesEl.textContent;
 
-  // Next service line: whichever of date / odometer the record carries.
-  const nextParts = [];
-  if (record.nextDate) nextParts.push(formatDate(record.nextDate));
-  if (record.nextOdometer) nextParts.push(formatKm(record.nextOdometer));
+  // Items logged again since are settled by the newer record, so only the
+  // ones this record still decides count here.
+  const current = currentItems(vehicle, record);
+  const pending = current.filter((entry) => !entry.done);
+  const targets = [...new Set(pending.map(dueTargets))];
   const nextEl = item.querySelector(".record-next");
-  nextEl.hidden = !nextParts.length;
-  item.querySelector(".record-next-value").textContent = nextParts.join(" or ");
+  nextEl.hidden = !pending.length;
+  item.querySelector(".record-next-value").textContent = targets.length > 1 ? "Different per item" : targets[0] || "";
 
   // Status pill + timeline dot colour + the mark-serviced menu item.
   const dueEl = item.querySelector(".record-due");
   const doneBtn = item.querySelector(".record-done");
-  const doneLabel = item.querySelector(".record-done-label");
-  item.classList.add("is-history");
-  if (record.nextDate || record.nextOdometer) {
-    doneBtn.hidden = false;
-    if (record.nextDone) {
-      dueEl.hidden = false;
-      dueEl.textContent = "Serviced";
-      dueEl.className = "pill pill-ok record-due";
-      item.classList.replace("is-history", "is-done");
-      doneLabel.textContent = "Undo serviced";
-    } else {
-      const status = recordNextStatus(record, currentOdometer);
-      if (status) {
-        dueEl.hidden = false;
-        dueEl.textContent = `Next ${dueText(status)}`;
-        const tone = status.status === "upcoming" ? "primary" : status.status;
-        dueEl.className = `pill pill-${tone} record-due`;
-        item.classList.replace("is-history", `is-${status.status}`);
-      }
-      doneLabel.textContent = "Mark serviced";
-    }
-    doneBtn.addEventListener("click", () => toggleServiced(record.id));
+  const statuses = pending.map((entry) => itemNextStatus(entry, currentOdometer)).filter(Boolean)
+    .sort((a, b) => STATUS_RANK[b.status] - STATUS_RANK[a.status] || (a.days ?? 9999) - (b.days ?? 9999));
+  const hadTarget = record.items.some((entry) => entry.nextDate || entry.nextOdometer);
+  if (statuses.length) {
+    const [status] = statuses;
+    dueEl.hidden = false;
+    dueEl.textContent = `Next ${dueText(status)}`;
+    dueEl.className = `pill pill-${status.status === "upcoming" ? "primary" : status.status} record-due`;
+    item.classList.add(`is-${status.status}`);
+  } else if (hadTarget) {
+    dueEl.hidden = false;
+    dueEl.textContent = "Serviced";
+    dueEl.className = "pill pill-ok record-due";
+    item.classList.add("is-done");
+  } else {
+    item.classList.add("is-history");
   }
+  doneBtn.hidden = !current.length;
+  item.querySelector(".record-done-label").textContent = pending.length ? "Mark serviced" : "Undo serviced";
+  doneBtn.addEventListener("click", () => setServiced(record.id, pending.length > 0));
 
   // Kebab menu (Mark serviced / Edit / Delete).
   const menuBtn = item.querySelector(".record-menu-btn");
@@ -275,7 +273,7 @@ function buildRecordCard(record, currentOdometer) {
     }
   });
   item.querySelector(".record-edit").addEventListener("click", () => openRecordForm(record.id));
-  item.querySelector(".record-delete").addEventListener("click", () => deleteRecord(record.id));
+  item.querySelector(".record-delete").addEventListener("click", () => confirmDeleteRecord(record.id));
   return item;
 }
 
@@ -294,16 +292,20 @@ function renderRecords(vehicle) {
     : "Everything you've logged, newest first.";
 
   for (const record of records) {
-    vehicleEls.recordList.append(buildRecordCard(record, currentOdometer));
+    vehicleEls.recordList.append(buildRecordCard(vehicle, record, currentOdometer));
   }
 }
 
-async function toggleServiced(recordId) {
+// Settle (or bring back) every reminder this record still decides.
+async function setServiced(recordId, done) {
   const vehicle = getVehicle(currentVehicleId());
   const record = vehicle && vehicle.records.find((entry) => entry.id === recordId);
   if (!record) return;
-  record.nextDone = !record.nextDone;
-  await persist();
+  const names = new Set(currentItems(vehicle, record).map((entry) => entry.name));
+  await saveRecord({
+    ...record,
+    items: record.items.map((entry) => (names.has(entry.name) ? { ...entry, done } : entry))
+  });
   renderVehicle();
 }
 
@@ -326,7 +328,7 @@ function renderVehicle() {
   renderRecords(vehicle);
 }
 
-async function deleteRecord(recordId) {
+async function confirmDeleteRecord(recordId) {
   const vehicle = getVehicle(currentVehicleId());
   if (!vehicle) return;
   const ok = await confirmDialog({
@@ -336,8 +338,7 @@ async function deleteRecord(recordId) {
     danger: true
   });
   if (!ok) return;
-  vehicle.records = vehicle.records.filter((record) => record.id !== recordId);
-  await persist();
+  await deleteRecord(vehicle.id, recordId);
   renderVehicle();
 }
 

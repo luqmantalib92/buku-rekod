@@ -141,27 +141,27 @@ formEls.vehicleForm.addEventListener("submit", async (event) => {
   const roadTaxExpiry = form.get("roadTaxExpiry") || "";
   const insuranceExpiry = form.get("insuranceExpiry") || "";
 
+  let save;
   if (editId) {
     const vehicle = getVehicle(editId);
     if (!vehicle) {
       window.location.href = "./index.html";
       return;
     }
-    vehicle.name = name;
-    vehicle.plate = plate;
-    if (Number.isFinite(odometer)) vehicle.odometer = odometer;
-    vehicle.model = model;
-    vehicle.roadTaxExpiry = roadTaxExpiry;
-    vehicle.insuranceExpiry = insuranceExpiry;
-    vehicle.image = imageData;
+    const fields = { name, plate, model, roadTaxExpiry, insuranceExpiry, image: imageData };
+    if (Number.isFinite(odometer) && odometer !== Number(vehicle.odometer)) {
+      Object.assign(fields, { odometer, odometerDate: todayISO() });
+    }
+    save = () => updateVehicle(editId, fields);
   } else {
     const id = makeId();
     selectVehicle(id);
-    state.vehicles.push(normalizeVehicle({
+    save = () => saveVehicle(normalizeVehicle({
       id,
       name,
       plate,
       odometer,
+      odometerDate: odometer ? todayISO() : "",
       model,
       roadTaxExpiry,
       insuranceExpiry,
@@ -171,7 +171,7 @@ formEls.vehicleForm.addEventListener("submit", async (event) => {
     }));
   }
 
-  await withButtonBusy(formEls.submit, "Saving…", () => persist());
+  await withButtonBusy(formEls.submit, "Saving…", save);
   leave();
 });
 
@@ -185,8 +185,7 @@ formEls.deleteVehicle.addEventListener("click", async () => {
     danger: true
   });
   if (!ok) return;
-  state.vehicles = state.vehicles.filter((item) => item.id !== editId);
-  await withButtonBusy(formEls.deleteVehicle, "Deleting…", () => persist());
+  await withButtonBusy(formEls.deleteVehicle, "Deleting…", () => deleteVehicle(editId));
   dirty = false;
   window.location.replace("./index.html");
 });

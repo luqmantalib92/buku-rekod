@@ -93,9 +93,8 @@ remindersEls.settingsForm.addEventListener("submit", async (event) => {
     const value = Number(form.get(category.key));
     if (Number.isFinite(value) && value >= 0) leadDays[category.key] = value;
   }
-  state.settings = { leadDays };
   const submitButton = remindersEls.settingsForm.querySelector('button[type="submit"]');
-  await withButtonBusy(submitButton, "Saving…", () => persist());
+  await withButtonBusy(submitButton, "Saving…", () => saveGarageSettings({ leadDays }));
 
   remindersEls.settingsSaved.hidden = false;
   setTimeout(() => { remindersEls.settingsSaved.hidden = true; }, 2000);

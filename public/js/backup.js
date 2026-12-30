@@ -9,13 +9,8 @@
 
    Stores are keyed by localKey in the file: a stable identifier that doesn't
    change when a mini app is renamed, and that lets an older backup restore
-   cleanly after a third mini app is added. */
-
-const BACKUP_FORMAT = 1;
-const BACKUP_APP = "buku-rekod";
-// Files exported before the rename to Buku Rekod carry the old app tag.
-// Same format, so they still restore.
-const LEGACY_BACKUP_APPS = ["logbook"];
+   cleanly after a third mini app is added. Building the file itself is in
+   backup-file.js, shared with upgrade.html. */
 
 const backupEls = {
   summary: document.querySelector("#backupSummary"),
@@ -37,9 +32,8 @@ function setBackupStatus(message, tone) {
 // rather than just claiming success.
 function describeStoreData(store, data) {
   if (!data) return "nothing saved yet";
-  if (Array.isArray(data.vehicles)) {
-    const vehicles = data.vehicles.length;
-    const records = data.vehicles.reduce((sum, v) => sum + (Array.isArray(v.records) ? v.records.length : 0), 0);
+  if (store.localKey === GARAGE_LOCAL_KEY) {
+    const { vehicles, records } = garageTotals(toCurrentGarage(data));
     return `${vehicles} vehicle${vehicles === 1 ? "" : "s"}, ${records} service record${records === 1 ? "" : "s"}`;
   }
   if (Array.isArray(data.items)) {
@@ -78,54 +72,16 @@ async function renderSummary() {
 
 /* ---- Export ---- */
 
-function backupFilename() {
-  const now = new Date();
-  const stamp = [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0")
-  ].join("-");
-  return `buku-rekod-backup-${stamp}.json`;
-}
-
 async function exportAll() {
   setBackupStatus("Collecting your data…");
-
-  const stores = {};
-  let included = 0;
-  for (const store of STORES) {
-    const data = await readStoreData(store);
-    if (data) {
-      stores[store.localKey] = data;
-      included += 1;
-    }
-  }
-
+  const payload = await buildBackup();
+  const included = Object.keys(payload.stores).length;
   if (!included) {
     setBackupStatus("There's nothing saved yet to export.", "error");
     return;
   }
-
-  const payload = {
-    app: BACKUP_APP,
-    formatVersion: BACKUP_FORMAT,
-    appVersion: typeof APP_VERSION === "undefined" ? null : APP_VERSION,
-    exportedAt: new Date().toISOString(),
-    stores
-  };
-
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = backupFilename();
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Revoke on the next tick so the download has taken the blob.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-  setBackupStatus(`Exported ${included} mini app${included === 1 ? "" : "s"} to ${link.download}.`);
+  const filename = downloadBackup(payload);
+  setBackupStatus(`Exported ${included} mini app${included === 1 ? "" : "s"} to ${filename}.`);
 }
 
 /* ---- Import ---- */
@@ -149,6 +105,9 @@ function parseBackup(text) {
 
 async function importFromFile(file) {
   const payload = parseBackup(await file.text());
+  if (appState.useFirestore && !navigator.onLine) {
+    throw new Error("Connect to the internet to restore. Nothing was changed.");
+  }
 
   // Only restore stores this build actually knows about; anything else in the
   // file (a mini app added later, then removed) is reported rather than
